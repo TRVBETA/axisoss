@@ -92,7 +92,7 @@ function postedSession() {
 const groqCalls = () => calls.filter(c => c.url.includes('api.groq.com')).length;
 
 // ─── Unit: new trigger helpers ───────────────────────────────────────────────
-assert.equal(hasUnknownExerciseNames([{ exercise: 'Incline Barbell Bench Press' }]), false, 'canonical name must not count as unknown');
+assert.equal(hasUnknownExerciseNames([{ exercise: 'Machine Chest Press' }]), false, 'canonical name must not count as unknown');
 assert.equal(hasUnknownExerciseNames([{ exercise: 'bnch prss' }]), true, 'junk name must count as unknown');
 assert.equal(hasFusedExerciseLines('incline 100x8, fly 30x12'), true, 'fused second exercise must be detected');
 assert.equal(hasFusedExerciseLines('bench 100x8 rows 80x10'), true, 'un-punctuated fusion must be detected');
@@ -114,7 +114,7 @@ assert.equal(triple[0].sets.filter(s => s.weight === 80 && s.reps === 8).length,
 // weakness #2 (local half): "X and Y" on one line previously merged into one exercise
 let andSplit = parseWorkoutText('incline 100x8 and seated row 80x10');
 assert.equal(andSplit.length, 2, `"and"-joined line should split into 2 exercises, got ${andSplit.length}`);
-assert.equal(andSplit[0].exercise, 'Incline Barbell Bench Press');
+assert.equal(andSplit[0].exercise, 'Incline Smith Bench');
 assert.equal(andSplit[1].exercise, 'Seated Wide-Grip Row');
 assert.deepEqual(andSplit[0].sets.map(s => `${s.weight}x${s.reps}`), ['100x8']);
 assert.deepEqual(andSplit[1].sets.map(s => `${s.weight}x${s.reps}`), ['80x10']);
@@ -143,7 +143,7 @@ assert.equal(res.payload.status, 'FITNESS_SYNCED');
 assert.equal(groqCalls(), 1, 'junk name must spend exactly one Groq call');
 const sets1 = postedSets();
 assert.equal(sets1.length, 1);
-assert.equal(sets1[0].exercise_name, 'Incline Barbell Bench Press', `junk name must be normalized, got "${sets1[0].exercise_name}"`);
+assert.equal(sets1[0].exercise_name, 'Incline Smith Bench', `junk name must be normalized, got "${sets1[0].exercise_name}"`);
 assert.ok(lastTelegramReply().includes('PARSER: GROQ'), 'confirmation must show GROQ parser');
 
 // ─── Webhook: weakness #2 (AI half) — fused line split by Groq ───────────────
@@ -157,7 +157,7 @@ assert.equal(res.payload.status, 'FITNESS_SYNCED');
 assert.equal(groqCalls(), 1, 'fused line must spend exactly one Groq call');
 const sets2 = postedSets();
 const names2 = [...new Set(sets2.map(s => s.exercise_name))];
-assert.deepEqual(names2.sort(), ['Incline Barbell Bench Press', 'Upper/Mid Cable Fly'].sort(), `fused line must become two exercises, got ${names2}`);
+assert.deepEqual(names2.sort(), ['Incline Smith Bench', 'Upper/Mid Cable Fly'].sort(), `fused line must become two exercises, got ${names2}`);
 
 // ─── Webhook: Groq down/429 -> local result still writes (no data loss) ──────
 calls.length = 0;

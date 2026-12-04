@@ -5,23 +5,31 @@
    ------------------------------------------ */
 
 const OBSIDIAN_SPLITS = {
-    'Chest + Back': [
-        'Incline Barbell Bench Press', 'Machine Chest Press', 'Upper/Mid Cable Fly',
-        'Wide-Grip Lat Pulldown', 'Shoulder-Width Lat Pulldown', 'Seated Wide-Grip Row',
-        'Single-Arm Cable Row', 'Cable Shrugs'
+    'Upper A': [
+        'Incline Smith Bench', 'Wide-Grip Lat Pulldown', 'Cable Lateral Raises',
+        'Machine Shoulder Press', 'Seated Wide-Grip Row', 'Reverse Pec Deck',
+        'Cable Shrugs', 'Bayesian Cable Curl', 'Overhead Cable Extensions',
+        'Wrist Flexion', 'Wrist Extension'
     ],
-    'Shoulders + Arms': [
-        'Machine Shoulder Press', 'Cable Lateral Raises', 'Shoulder Extension Machine',
-        'Dumbbell Incline Curls', 'Bayesian Cable Curls', 'Hammer Curls',
-        'Triceps Cable Pushdowns', 'Single-Arm Cable Pushdowns', 'Overhead Cable Extensions'
+    'Lower': [
+        'Back Squat', 'Hack Squat', 'Leg Curl', '45-Degree Back Extension',
+        'Leg Extension', 'Calf Raises', 'Cable Lateral Raises', 'Cable Shrugs'
     ],
-    'Legs': ['Back Squat', 'Hack Squat', 'Romanian Deadlift', 'Leg Press', 'Calf Raises']
+    'Upper B': [
+        'Machine Chest Press', 'Shoulder-Width Lat Pulldown', 'Cable Lateral Raises',
+        'Machine Chest Fly', 'Single-Arm Cable Row', 'Reverse Pec Deck',
+        'Cable Shrugs', 'Hammer Curls', 'Single-Arm Cable Pushdown',
+        'Wrist Flexion', 'Wrist Extension'
+    ],
+    'Lower B': [
+        'Leg Press', 'Seated Leg Curl', 'Calf Raises', 'Cable Lateral Raises'
+    ]
 };
 
 const MAIN_LIFT_META = {
     squat: { label: 'SQUAT', color: '#22c55e', repLower: 3, defaultExercise: 'Back Squat' },
     hinge: { label: 'HINGE', color: '#14b8a6', repLower: 3, defaultExercise: 'Romanian Deadlift' },
-    horizontal_press: { label: 'H PRESS', color: '#e08c2b', repLower: 3, defaultExercise: 'Incline Barbell Bench Press' },
+    horizontal_press: { label: 'H PRESS', color: '#e08c2b', repLower: 3, defaultExercise: 'Incline Smith Bench' },
     vertical_press: { label: 'V PRESS', color: '#c4a26b', repLower: 5, defaultExercise: 'Machine Shoulder Press' },
     horizontal_pull: { label: 'H PULL', color: '#9db3bf', repLower: 6, defaultExercise: 'Seated Wide-Grip Row' },
     vertical_pull: { label: 'V PULL', color: '#b4c0c8', repLower: 6, defaultExercise: 'Wide-Grip Lat Pulldown' }
@@ -30,7 +38,7 @@ const MAIN_LIFT_META = {
 const MAIN_LIFT_EXERCISE_MAP = {
     squat: ['Back Squat', 'Hack Squat', 'Front Squat', 'Leg Press'],
     hinge: ['Romanian Deadlift', 'Conventional Deadlift', 'Sumo Deadlift', 'Hip Thrust', 'Good Morning'],
-    horizontal_press: ['Incline Barbell Bench Press', 'Incline Bench', 'Machine Chest Press', 'Flat Bench Press', 'Incline Bench Press', 'Dumbbell Bench Press'],
+    horizontal_press: ['Incline Smith Bench', 'Incline Smith Bench', 'Incline Bench', 'Machine Chest Press', 'Machine Chest Fly', 'Flat Bench Press', 'Incline Bench Press', 'Dumbbell Bench Press'],
     vertical_press: ['Machine Shoulder Press', 'Shoulder Press', 'Overhead Press', 'Dumbbell Shoulder Press', 'Landmine Press', 'Push Press'],
     horizontal_pull: ['Seated Wide-Grip Row', 'Seated Row', 'Single-Arm Cable Row', 'Cable Row', 'Chest-Supported Row', 'Barbell Row', 'T-Bar Row', 'Seal Row'],
     vertical_pull: ['Wide-Grip Lat Pulldown', 'Wide Lat Pulldown', 'Shoulder-Width Lat Pulldown', 'Lat Pulldown', 'Neutral Grip Pulldown', 'Pull-Up', 'Chin-Up']
@@ -39,9 +47,9 @@ const MAIN_LIFT_EXERCISE_MAP = {
 const HISTORICAL_FITNESS_SESSIONS = [
     {
         loggedAt: '2026-01-04T09:00:00.000Z',
-        splitName: 'Chest + Back',
+        splitName: 'Upper A',
         exercises: [
-            { exercise: 'Incline Barbell Bench Press', sets: [{ weight: 10, reps: 10 }, { weight: 15, reps: 10 }, { weight: 20, reps: 8 }] },
+            { exercise: 'Incline Smith Bench', sets: [{ weight: 10, reps: 10 }, { weight: 15, reps: 10 }, { weight: 20, reps: 8 }] },
             { exercise: 'Wide-Grip Lat Pulldown', sets: [{ weight: 55, reps: 7 }, { weight: 60, reps: 4 }] },
             { exercise: 'Seated Wide-Grip Row', sets: [{ weight: 30, reps: 10 }, { weight: 35, reps: 10 }, { weight: 40, reps: 10 }] },
             { exercise: 'Cable Shrugs', sets: [{ weight: 35, reps: 10 }, { weight: 50, reps: 8 }, { weight: 45, reps: 8 }] }
@@ -49,9 +57,9 @@ const HISTORICAL_FITNESS_SESSIONS = [
     },
     {
         loggedAt: '2026-03-02T09:00:00.000Z',
-        splitName: 'Chest + Back',
+        splitName: 'Upper A',
         exercises: [
-            { exercise: 'Incline Barbell Bench Press', sets: [{ weight: 10, reps: 10 }, { weight: 15, reps: 7 }] },
+            { exercise: 'Incline Smith Bench', sets: [{ weight: 10, reps: 10 }, { weight: 15, reps: 7 }] },
             { exercise: 'Machine Chest Press', sets: [{ weight: 35, reps: 10 }, { weight: 50, reps: 10 }] },
             { exercise: 'Upper/Mid Cable Fly', sets: [{ weight: 15, reps: 9 }, { weight: 10, reps: 10 }] },
             { exercise: 'Wide-Grip Lat Pulldown', sets: [{ weight: 50, reps: 10 }, { weight: 55, reps: 7 }] },
@@ -61,9 +69,9 @@ const HISTORICAL_FITNESS_SESSIONS = [
     },
     {
         loggedAt: '2026-03-11T09:00:00.000Z',
-        splitName: 'Chest + Back',
+        splitName: 'Upper A',
         exercises: [
-            { exercise: 'Incline Barbell Bench Press', sets: [{ weight: 10, reps: 10 }, { weight: 15, reps: 10 }, { weight: 20, reps: 4 }] },
+            { exercise: 'Incline Smith Bench', sets: [{ weight: 10, reps: 10 }, { weight: 15, reps: 10 }, { weight: 20, reps: 4 }] },
             { exercise: 'Machine Chest Press', sets: [{ weight: 50, reps: 10 }, { weight: 45, reps: 10 }] },
             { exercise: 'Upper/Mid Cable Fly', sets: [{ weight: 10, reps: 10 }] },
             { exercise: 'Wide-Grip Lat Pulldown', sets: [{ weight: 50, reps: 9 }, { weight: 55, reps: 4 }] },
@@ -72,9 +80,9 @@ const HISTORICAL_FITNESS_SESSIONS = [
     },
     {
         loggedAt: '2026-03-29T09:00:00.000Z',
-        splitName: 'Chest + Back',
+        splitName: 'Upper A',
         exercises: [
-            { exercise: 'Incline Barbell Bench Press', sets: [{ weight: 10, reps: 10 }, { weight: 15, reps: 10 }, { weight: 20, reps: 9 }] },
+            { exercise: 'Incline Smith Bench', sets: [{ weight: 10, reps: 10 }, { weight: 15, reps: 10 }, { weight: 20, reps: 9 }] },
             { exercise: 'Machine Chest Press', sets: [{ weight: 50, reps: 8 }] },
             { exercise: 'Wide-Grip Lat Pulldown', sets: [{ weight: 50, reps: 9 }, { weight: 55, reps: 5 }, { weight: 45, reps: 10 }] },
             { exercise: 'Seated Wide-Grip Row', sets: [{ weight: 30, reps: 10 }, { weight: 35, reps: 8 }] }
@@ -82,7 +90,7 @@ const HISTORICAL_FITNESS_SESSIONS = [
     },
     {
         loggedAt: '2026-04-14T09:00:00.000Z',
-        splitName: 'Chest + Back',
+        splitName: 'Upper A',
         exercises: [
             { exercise: 'Machine Chest Press', sets: [{ weight: 50, reps: 10 }, { weight: 60, reps: 9 }] },
             { exercise: 'Upper/Mid Cable Fly', sets: [{ weight: 30, reps: 10 }, { weight: 45, reps: 10 }, { weight: 55, reps: 10 }] },
@@ -93,7 +101,7 @@ const HISTORICAL_FITNESS_SESSIONS = [
     },
     {
         loggedAt: '2026-04-16T09:00:00.000Z',
-        splitName: 'Shoulders + Arms',
+        splitName: 'Upper A',
         exercises: [
             { exercise: 'Machine Shoulder Press', sets: [{ weight: 25, reps: 10 }, { weight: 40, reps: 8 }, { weight: 45, reps: 7 }] },
             { exercise: 'Cable Lateral Raises', sets: [{ weight: 5, reps: 10 }, { weight: 7.5, reps: 10 }] },
@@ -103,7 +111,7 @@ const HISTORICAL_FITNESS_SESSIONS = [
     },
     {
         loggedAt: '2026-04-19T09:00:00.000Z',
-        splitName: 'Chest + Back',
+        splitName: 'Upper A',
         exercises: [
             { exercise: 'Machine Chest Press', sets: [{ weight: 50, reps: 10 }, { weight: 60, reps: 10 }] },
             { exercise: 'Wide-Grip Lat Pulldown', sets: [{ weight: 50, reps: 9 }, { weight: 50, reps: 4 }] },
@@ -286,6 +294,26 @@ function renderFitnessView() {
             </div>
             ${renderMainLiftChartHTML()}
             <div class="row flex-wrap font-mono">${renderMainLiftLegendHTML()}</div>
+        </section>
+
+        <!-- Muscle Volume & Insights -->
+        <section class="cockpit-card stack stack-md">
+            <span class="font-mono text-base font-semibold text-accent">MUSCLE VOLUME & INSIGHTS (LAST 8 WEEKS)</span>
+            <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px;">
+                ${renderMuscleVolumeHTML()}
+            </div>
+            <div class="stack stack-sm">
+                <span class="font-mono text-sm font-semibold text-muted">BEST SET PER EXERCISE</span>
+                <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px;">
+                    ${renderBestSetsHTML()}
+                </div>
+            </div>
+            <div class="stack stack-sm">
+                <span class="font-mono text-sm font-semibold text-muted">DOUBLE-PROGRESSION / JUNK-VOLUME HINTS</span>
+                <div class="stack stack-xs">
+                    ${renderFitnessHintsHTML()}
+                </div>
+            </div>
         </section>
 
         <!-- Recent Logs -->
@@ -1113,6 +1141,229 @@ function setFitnessEditing(flag) {
     fitnessServerState.isEditing = !!flag;
 }
 
+function renderMuscleVolumeHTML() {
+    const weekly = computeWeeklyMuscleSets(8);
+    const weeks = Object.keys(weekly);
+    const muscles = new Set();
+    weeks.forEach(w => Object.keys(weekly[w]).forEach(m => muscles.add(m)));
+    if (muscles.size === 0) return `<div class="font-mono text-sm text-muted">No data yet.</div>`;
+    return [...muscles].sort().map(muscle => {
+        const vals = weeks.map(w => weekly[w][muscle] || 0);
+        const last = vals[vals.length - 1] || 0;
+        const target = last >= 10 && last <= 20 ? 'optimal' : (last < 10 ? 'under' : 'over');
+        const color = target === 'optimal' ? 'var(--hud-optimal)' : (target === 'under' ? 'var(--hud-warning)' : 'var(--hud-critical)');
+        return `<div class="cockpit-card-flat stack" style="padding:10px; gap:6px;">
+            <div class="row" style="justify-content:space-between;">
+                <span class="font-mono text-sm font-bold">${muscle}</span>
+                <span class="font-mono text-sm font-bold" style="color:${color};">${last.toFixed(1)} sets</span>
+            </div>
+            <div class="font-mono text-xs text-muted">${vals.map(v => v.toFixed(1)).join(' · ')}</div>
+        </div>`;
+    }).join('');
+}
+
+function renderBestSetsHTML() {
+    const best = bestSetPerExercise();
+    const keys = Object.keys(best).sort();
+    if (keys.length === 0) return `<div class="font-mono text-sm text-muted">No data yet.</div>`;
+    return keys.map(ex => {
+        const b = best[ex];
+        return `<div class="cockpit-card-flat" style="padding:8px;">
+            <div class="font-mono text-sm font-bold">${ex}</div>
+            <div class="font-mono text-xs text-muted">${b.weight}×${b.reps} (e1RM ~${b.e1rm}) · ${b.date || ''}</div>
+        </div>`;
+    }).join('');
+}
+
+function renderFitnessHintsHTML() {
+    const best = bestSetPerExercise();
+    const hints = [];
+    Object.keys(best).forEach(ex => {
+        const dp = doubleProgressionHint(ex);
+        if (dp) hints.push(`<div class="font-mono text-sm" style="color: var(--hud-optimal);">↑ ${ex}: ${dp}</div>`);
+        const jv = junkVolumeCheck(ex);
+        if (jv) hints.push(`<div class="font-mono text-sm" style="color: var(--hud-warning);">⚠ ${ex}: ${jv}</div>`);
+    });
+    if (hints.length === 0) return `<div class="font-mono text-sm text-muted">No hints.</div>`;
+    return hints.join('');
+}
+
 function refreshFitnessWater() {
     renderFitnessView();
 }
+
+/* ------------------------------------------
+   NEW SPLIT HELPERS (v65)
+   ------------------------------------------ */
+const FITNESS_MUSCLE_MAP = {
+    'Incline Smith Bench': [['Chest',1],['Front Delts',0.5],['Triceps',0.5]],
+    'Machine Chest Press': [['Chest',1],['Triceps',0.5]],
+    'Machine Chest Fly': [['Chest',1]],
+    'Upper/Mid Cable Fly': [['Chest',1]],
+    'Wide-Grip Lat Pulldown': [['Lats',1],['Mid-Back',0.5],['Biceps',0.5],['Rear Delts',0.5]],
+    'Shoulder-Width Lat Pulldown': [['Lats',1],['Mid-Back',0.5],['Biceps',0.5],['Rear Delts',0.5]],
+    'Seated Wide-Grip Row': [['Mid-Back',1],['Lats',0.5],['Biceps',0.5],['Rear Delts',0.5]],
+    'Single-Arm Cable Row': [['Mid-Back',1],['Lats',0.5],['Biceps',0.5],['Rear Delts',0.5]],
+    'Cable Shrugs': [['Upper Traps',1]],
+    'Machine Shoulder Press': [['Front Delts',1],['Side Delts',1],['Triceps',0.5]],
+    'Cable Lateral Raises': [['Side Delts',1]],
+    'Reverse Pec Deck': [['Rear Delts',1],['Mid-Traps',0.5]],
+    'Dumbbell Incline Curls': [['Biceps',1]],
+    'Bayesian Cable Curl': [['Biceps',1]],
+    'Hammer Curls': [['Biceps',1]],
+    'Triceps Cable Pushdowns': [['Triceps',1]],
+    'Single-Arm Cable Pushdown': [['Triceps',1]],
+    'Overhead Cable Extensions': [['Triceps',1]],
+    'Back Squat': [['Quads',1],['Glutes',0.5]],
+    'Hack Squat': [['Quads',1],['Glutes',0.5]],
+    'Romanian Deadlift': [['Hamstrings',1],['Glutes',0.5]],
+    'Leg Press': [['Quads',1],['Glutes',0.5]],
+    'Calf Raises': [['Calves',1]],
+    'Leg Curl': [['Hamstrings',1]],
+    '45-Degree Back Extension': [['Hamstrings',1],['Glutes',1]],
+    'Seated Leg Curl': [['Hamstrings',1]],
+    'Wrist Flexion': [['Forearm Flexors',1]],
+    'Wrist Extension': [['Forearm Extensors',1]]
+};
+
+const FITNESS_REP_RANGE = {
+    'Incline Smith Bench': [6,10],
+    'Wide-Grip Lat Pulldown': [8,10],
+    'Cable Lateral Raises': [12,15],
+    'Machine Shoulder Press': [8,10],
+    'Seated Wide-Grip Row': [8,10],
+    'Reverse Pec Deck': [12,15],
+    'Cable Shrugs': [10,12],
+    'Bayesian Cable Curl': [10,12],
+    'Overhead Cable Extensions': [10,12],
+    'Wrist Flexion': [12,15],
+    'Wrist Extension': [12,15],
+    'Back Squat': [6,10],
+    'Hack Squat': [8,12],
+    'Leg Curl': [8,12],
+    '45-Degree Back Extension': [10,12],
+    'Leg Extension': [10,15],
+    'Calf Raises': [10,15],
+    'Machine Chest Press': [8,12],
+    'Shoulder-Width Lat Pulldown': [10,12],
+    'Machine Chest Fly': [10,12],
+    'Single-Arm Cable Row': [10,12],
+    'Hammer Curls': [10,12],
+    'Single-Arm Cable Pushdown': [10,12],
+    'Leg Press': [10,12],
+    'Seated Leg Curl': [10,12]
+};
+
+const FITNESS_EXERCISE_ALIASES = {
+    'incline barbell bench press': 'Incline Smith Bench',
+    'incline bench': 'Incline Smith Bench',
+    'incline': 'Incline Smith Bench',
+    'shoulder extension machine': 'Reverse Pec Deck',
+    'reverse pec deck': 'Reverse Pec Deck',
+    'pec deck': 'Reverse Pec Deck',
+    'leg flexion': 'Leg Curl',
+    'leg curl': 'Leg Curl',
+    'wide-lat pulldown': 'Wide-Grip Lat Pulldown',
+    'wide lat pulldown': 'Wide-Grip Lat Pulldown',
+    'wide grip lat pulldown': 'Wide-Grip Lat Pulldown',
+    'baysiean cable curls': 'Bayesian Cable Curl',
+    'bayesian cable curls': 'Bayesian Cable Curl',
+    'bayesian curls': 'Bayesian Cable Curl',
+    'single arm cable pushdowns': 'Single-Arm Cable Pushdown',
+    'single-arm cable pushdowns': 'Single-Arm Cable Pushdown',
+    'single arm cable pushdown': 'Single-Arm Cable Pushdown',
+    'hammer curl': 'Hammer Curls',
+    'cable lateral raise': 'Cable Lateral Raises',
+    'machine chest fly': 'Machine Chest Fly',
+    'chest fly machine': 'Machine Chest Fly',
+    'wrist flexion': 'Wrist Flexion',
+    'wrist extension': 'Wrist Extension',
+    'back extension': '45-Degree Back Extension',
+    'seated leg curl': 'Seated Leg Curl',
+    'overhead cable extension': 'Overhead Cable Extensions',
+    'calf raise': 'Calf Raises',
+    'single arm pushdown': 'Single-Arm Cable Pushdown',
+    'single-arm pushdown': 'Single-Arm Cable Pushdown',
+    'triceps cable pushdown': 'Triceps Cable Pushdowns',
+    'triceps pushdown': 'Triceps Cable Pushdowns',
+    'pushdown': 'Triceps Cable Pushdowns',
+    'pushdowns': 'Triceps Cable Pushdowns'
+};
+function normalizeFitnessExercise(name) {
+    const n = String(name || '').trim().toLowerCase();
+    if (FITNESS_EXERCISE_ALIASES[n]) return FITNESS_EXERCISE_ALIASES[n];
+    // also try canonical match (case-insensitive)
+    const canon = Object.keys(FITNESS_MUSCLE_MAP).find(k => k.toLowerCase() === n);
+    if (canon) return canon;
+    return String(name || '').trim();
+}
+
+function computeWeeklyMuscleSets(weeks = 8) {
+    const now = Date.now();
+    const msWeek = 7 * 24 * 60 * 60 * 1000;
+    const out = {};
+    for (let w = 0; w < weeks; w++) {
+        const label = `W-${weeks - w}`;
+        out[label] = {};
+    }
+    exerciseMemoryLog.forEach(row => {
+        const ts = Number(row.timestamp) || 0;
+        const ageWeeks = Math.floor((now - ts) / msWeek);
+        if (ageWeeks < 0 || ageWeeks >= weeks) return;
+        const label = `W-${weeks - ageWeeks}`;
+        const ex = normalizeFitnessExercise(row.exercise);
+        const m = FITNESS_MUSCLE_MAP[ex] || [];
+        m.forEach(([muscle, weight]) => {
+            out[label][muscle] = (out[label][muscle] || 0) + weight;
+        });
+    });
+    return out;
+}
+
+function bestSetPerExercise() {
+    const best = {};
+    exerciseMemoryLog.forEach(row => {
+        const ex = normalizeFitnessExercise(row.exercise);
+        const e1rm = row.e1rm || (row.weight * (1 + row.reps * 0.0333));
+        if (!best[ex] || e1rm > best[ex].e1rm) {
+            best[ex] = { weight: row.weight, reps: row.reps, e1rm: Math.round(e1rm), date: row.dateLabel };
+        }
+    });
+    return best;
+}
+
+function doubleProgressionHint(exercise) {
+    const ex = normalizeFitnessExercise(exercise);
+    const range = FITNESS_REP_RANGE[ex] || FITNESS_REP_RANGE[exercise];
+    if (!range) return null;
+    const [lo, hi] = range;
+    const rows = exerciseMemoryLog.filter(r => normalizeFitnessExercise(r.exercise) === ex).sort((a,b) => b.timestamp - a.timestamp);
+    if (!rows.length) return null;
+    // group latest session by timestamp proximity (same day)
+    const latest = rows[0];
+    const sameSession = rows.filter(r => Math.abs(r.timestamp - latest.timestamp) < 2 * 60 * 60 * 1000);
+    const allHitTop = sameSession.length > 0 && sameSession.every(r => r.reps >= hi);
+    if (allHitTop) return `All sets hit ${hi} reps — add weight and restart at ${lo} reps.`;
+    return null;
+}
+
+function junkVolumeCheck(exercise) {
+    const ex = normalizeFitnessExercise(exercise);
+    const rows = exerciseMemoryLog.filter(r => normalizeFitnessExercise(r.exercise) === ex).sort((a,b) => b.timestamp - a.timestamp);
+    if (rows.length < 2) return null;
+    const latest = rows[0];
+    const sameSession = rows.filter(r => Math.abs(r.timestamp - latest.timestamp) < 2 * 60 * 60 * 1000);
+    if (sameSession.length < 2) return null;
+    const weights = sameSession.map(r => r.weight);
+    const max = Math.max(...weights), min = Math.min(...weights);
+    if (min > 0 && (max / min) > 1.5) {
+        return `Junk-volume warning: weights vary ${min}-${max}kg within one session.`;
+    }
+    return null;
+}
+
+window.computeWeeklyMuscleSets = computeWeeklyMuscleSets;
+window.bestSetPerExercise = bestSetPerExercise;
+window.doubleProgressionHint = doubleProgressionHint;
+window.junkVolumeCheck = junkVolumeCheck;
+window.FITNESS_REP_RANGE = FITNESS_REP_RANGE;

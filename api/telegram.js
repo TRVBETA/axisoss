@@ -888,16 +888,19 @@ function buildSplitMessage(rawText, splitDay = null) {
             return [`${split.toUpperCase()}`, ...exercises.map(ex => `• ${ex}`)].join('\n');
         }).join('\n\n')].join('\n');
     }
-    if (lowered.includes('chest') || lowered.includes('back') || lowered.includes('1')) {
-        return ['CHEST + BACK', ...SPLIT_MAP['Chest + Back'].map(ex => `• ${ex}`)].join('\n');
+    if (lowered.includes('upper a') || lowered.includes('uppera') || lowered.includes('1')) {
+        return ['UPPER A', ...SPLIT_MAP['Upper A'].map(ex => `• ${ex}`)].join('\n');
     }
-    if (lowered.includes('should') || lowered.includes('arm') || lowered.includes('2')) {
-        return ['SHOULDERS + ARMS', ...SPLIT_MAP['Shoulders + Arms'].map(ex => `• ${ex}`)].join('\n');
+    if (lowered.includes('upper b') || lowered.includes('upperb') || lowered.includes('3')) {
+        return ['UPPER B', ...SPLIT_MAP['Upper B'].map(ex => `• ${ex}`)].join('\n');
     }
-    if (lowered.includes('leg') || lowered.includes('3')) {
-        return ['LEGS', ...SPLIT_MAP['Legs'].map(ex => `• ${ex}`)].join('\n');
+    if (lowered.includes('lower b') || lowered.includes('lowerb')) {
+        return ['LOWER B (OPTIONAL)', ...SPLIT_MAP['Lower B'].map(ex => `• ${ex}`)].join('\n');
     }
-    return ['/split', '/split chest', '/split shoulders', '/split legs'].join('\n');
+    if (lowered.includes('lower') || lowered.includes('leg') || lowered.includes('2')) {
+        return ['LOWER', ...SPLIT_MAP['Lower'].map(ex => `• ${ex}`)].join('\n');
+    }
+    return ['/split', '/split upper a', '/split lower', '/split upper b', '/split lower b'].join('\n');
 }
 
 function buildWorkoutConfirmationMessage(result, exercises, mainHits, usedGroq = false, usedGemini = false, source = 'text', backdated = false, loggedAt = null, rotationNext = null) {
@@ -1009,13 +1012,14 @@ function buildTaskInline() {
 function buildSplitInline() {
     return buildInlineKeyboard([
         [
-            { text: 'Chest + Back', callback_data: 'split:chest' },
-            { text: 'Shoulders + Arms', callback_data: 'split:shoulders' }
+            { text: 'Upper A', callback_data: 'split:uppera' },
+            { text: 'Lower', callback_data: 'split:lower' }
         ],
         [
-            { text: 'Legs', callback_data: 'split:legs' },
-            { text: 'All', callback_data: 'split:all' }
+            { text: 'Upper B', callback_data: 'split:upperb' },
+            { text: 'Lower B (opt)', callback_data: 'split:lowerb' }
         ],
+        [{ text: 'All', callback_data: 'split:all' }],
         [{ text: '⟳ Change today', callback_data: 'menu:splitday' }],
         [{ text: 'Main menu', callback_data: 'menu:help' }]
     ]);

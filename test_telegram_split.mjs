@@ -63,11 +63,11 @@ function createRes() {
 const post = (body) => { const res = createRes(); return handler({ method: 'POST', body }, res).then(() => res); };
 
 // rotation math
-assert.deepEqual(ARNOLD_SPLIT_ORDER, ['Shoulders + Arms', 'Chest + Back', 'Legs']);
-assert.equal(nextArnoldSplit('Shoulders + Arms'), 'Chest + Back');
-assert.equal(nextArnoldSplit('Chest + Back'), 'Legs');
-assert.equal(nextArnoldSplit('Legs'), 'Shoulders + Arms');
-assert.equal(nextArnoldSplit('nonsense'), 'Shoulders + Arms');
+assert.deepEqual(ARNOLD_SPLIT_ORDER, ['Upper A', 'Lower', 'Upper B']);
+assert.equal(nextArnoldSplit('Upper A'), 'Lower');
+assert.equal(nextArnoldSplit('Lower'), 'Upper B');
+assert.equal(nextArnoldSplit('Upper B'), 'Upper A');
+assert.equal(nextArnoldSplit('nonsense'), 'Upper A');
 
 // 1) first ever /log → asked which day, with the 3 picker buttons
 let res = await post({ update_id: 700001, message: { chat: { id: 111 }, text: '/log' } });
@@ -80,33 +80,33 @@ assert.equal(picker.length, 3, `expected 3 day buttons, got ${picker.length}`);
 // 2) tap "Shoulders + Arms" → state written, locked message shown
 res = await post({
   update_id: 700002,
-  callback_query: { id: 'cb1', data: `splitday:set:${encodeURIComponent('Shoulders + Arms')}`, message: { chat: { id: 111 }, message_id: 9 } }
+  callback_query: { id: 'cb1', data: `splitday:set:${encodeURIComponent('Upper A')}`, message: { chat: { id: 111 }, message_id: 9 } }
 });
-assert.equal(profileRow.split_day, 'Shoulders + Arms', 'state not persisted');
+assert.equal(profileRow.split_day, 'Upper A', 'state not persisted');
 let edited = editedMessages.at(-1);
-assert.ok(edited.text.includes('ROTATION LOCKED // TODAY: SHOULDERS + ARMS'), edited.text);
+assert.ok(edited.text.includes('ROTATION LOCKED // TODAY: UPPER A'), edited.text);
 assert.ok(edited.text.includes('• Machine Shoulder Press'), 'locked message should list today exercises');
 
 // 3) /log again → no ask; prompt carries TODAY'S SPLIT + exercise list
 res = await post({ update_id: 700003, message: { chat: { id: 111 }, text: '/log' } });
 assert.equal(res.payload.status, 'WORKOUT_PROMPT_SENT');
 msg = sentMessages.at(-1);
-assert.ok(msg.text.includes("TODAY'S SPLIT: SHOULDERS + ARMS"), msg.text);
+assert.ok(msg.text.includes("TODAY'S SPLIT: UPPER A"), msg.text);
 assert.ok(msg.text.includes('• Overhead Cable Extensions'));
 
 // 4) log the session → rotation advances to Chest + Back, confirmation shows it
 res = await post({ update_id: 700004, message: { chat: { id: 111 }, text: 'Machine Shoulder Press 60x8 55x8\nHammer Curls 20x10' } });
 assert.equal(res.payload.status, 'FITNESS_SYNCED');
-assert.equal(res.payload.rotationNext, 'Chest + Back');
-assert.equal(profileRow.split_day, 'Chest + Back', 'rotation did not auto-advance');
+assert.equal(res.payload.rotationNext, 'Lower');
+assert.equal(profileRow.split_day, 'Lower', 'rotation did not auto-advance');
 msg = sentMessages.at(-1);
-assert.ok(msg.text.includes('NEXT SPLIT: CHEST + BACK'), msg.text);
-assert.ok(msg.text.includes('• Incline Barbell Bench Press'), 'next-day exercises missing');
+assert.ok(msg.text.includes('NEXT SPLIT: LOWER'), msg.text);
+assert.ok(msg.text.includes('• Back Squat'), 'next-day exercises missing');
 
 // 5) /split all shows the rotation header
 res = await post({ update_id: 700005, message: { chat: { id: 111 }, text: '/split all' } });
 assert.equal(res.payload.status, 'SPLIT_SENT');
-assert.ok(sentMessages.at(-1).text.includes('ROTATION // TODAY: CHEST + BACK · NEXT: LEGS'));
+assert.ok(sentMessages.at(-1).text.includes('ROTATION // TODAY: LOWER · NEXT: UPPER B'));
 
 // 6) menu:splitday callback re-opens the picker (change day anytime)
 res = await post({ update_id: 700006, callback_query: { id: 'cb2', data: 'menu:splitday', message: { chat: { id: 111 }, message_id: 10 } } });
@@ -114,10 +114,10 @@ assert.equal(res.payload.status, 'CALLBACK_HANDLED');
 assert.ok(editedMessages.at(-1).text.includes('ARNOLD ROTATION // SET TODAY'));
 
 // 7) a workout that matches no Arnold split never touches rotation
-profileRow.split_day = 'Legs';
+profileRow.split_day = 'Lower';
 res = await post({ update_id: 700007, message: { chat: { id: 111 }, text: 'Zebra Jumps 10x5' } });
 assert.equal(res.payload.status, 'FITNESS_SYNCED');
 assert.equal(res.payload.rotationNext, null);
-assert.equal(profileRow.split_day, 'Legs', 'unknown split must not mutate rotation state');
+assert.equal(profileRow.split_day, 'Lower', 'unknown split must not mutate rotation state');
 
 console.log('telegram-split-tests-ok');
