@@ -32,7 +32,7 @@ import { scrapeMfpDiary, formatMfpDate } from '../lib/mfpScraper.js';
 import { writeNutritionMacros } from '../lib/nutritionServer.js';
 import { supabaseRequest } from '../lib/supabaseServer.js';
 import { upsertDailyTelemetry } from '../lib/dailyServer.js';
-import { currentAxisDayKey } from '../lib/coreDataServer.js';
+import { currentAxisDayKey, formatCairoDayKey } from '../lib/coreDataServer.js';
 import { isAuthenticatedRequest } from '../lib/axisAuth.js';
 
 function getMfpCredentials() {
@@ -71,15 +71,14 @@ function dayRangeFor(date) {
 }
 
 // Water is stored in the daily-telemetry row the UI shows. For "today"
-// that's the AXIS day key (Africa/Cairo, 6am boundary); past dates keep
-// their own date so the history lands on the right day.
-function waterLogDate(date) {
-  const target = formatMfpDate(date);
-  const axisToday = currentAxisDayKey();
-  const utcToday = formatMfpDate(new Date());
-  if (target === utcToday || target === axisToday) return axisToday;
-  return target;
-}
+  // that's the AXIS day key (Africa/Cairo, 6am boundary); past dates keep
+  // their own date so the history lands on the right day.
+  function waterLogDate(date) {
+    const target = formatCairoDayKey(date);
+    const axisToday = currentAxisDayKey();
+    if (target === axisToday) return axisToday;
+    return target;
+  }
 
 async function deleteMfpRowsForDate(date) {
   const { start, end } = dayRangeFor(date);
@@ -155,10 +154,13 @@ export default async function handler(req, res) {
   if (req.method === 'GET' && process.env.CRON_SECRET) {
     const auth = req.headers.authorization || '';
     if (auth === `Bearer ${process.env.CRON_SECRET}`) {
-      const yesterday = new Date(Date.now() - 86400000);
+      // Sync the user's "yesterday" based on their 6am Cairo day boundary
+      const todayKey = currentAxisDayKey();
+      const yesterdayKey = formatCairoDayKey(new Date(Date.now() - 24 * 60 * 60 * 1000));
+      const yesterday = new Date(`${yesterdayKey}T12:00:00+02:00`);
       try {
         const result = await runMfpSync(yesterday);
-        return res.status(200).json({ ok: true, cron: true, ...result });
+        return res.status(200).json({ ok: true, cron: true, dayKey: yesterdayKey, ...result });
       } catch (e) {
         return syncError(res, e);
       }
@@ -188,8 +190,10 @@ export default async function handler(req, res) {
     return res.status(405).json({ ok: false, error: 'METHOD NOT ALLOWED' });
   }
 
-  // Date: default to today. Body can override with { date: "YYYY-MM-DD" }.
-  const date = req.body?.date ? new Date(req.body.date) : new Date();
+  // Date: default to user's current day (6am Cairo boundary). Body can override with { date: "YYYY-MM-DD" }.
+  const todayKey = currentAxisDayKey();
+  const defaultDate = new Date(`${todayKey}T12:00:00+02:00`);
+  const date = req.body?.date ? new Date(req.body.date) : defaultDate;
   if (req.body?.date && Number.isNaN(date.getTime())) {
     return res.status(400).json({ ok: false, error: 'INVALID DATE' });
   }

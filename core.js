@@ -112,6 +112,7 @@ let coreDataState = {
   draftTaskResistance: 1,
   draftTaskDepth: 0,
   draftTaskTag: "",
+  taskFilterTag: null,
   draftTaskDoneDefinition: "",
   draftIncomingCritical: false,
   draftMarkerTitle: "",
@@ -122,13 +123,18 @@ let coreDataState = {
   draftDestinyTitle: "",
   draftDestinyProofUrl: "",
   draftDestinyBonus: "",
-  taskModalOpen: false,
+  taskFilterTag: null,
+  taskFilterCounts: {},
   isEditing: false,
   syncMode: "local",
   lastError: "",
 };
 
 function initCore() {
+  try {
+    const saved = localStorage.getItem('axis_task_filter');
+    if (saved) coreDataState.taskFilterTag = JSON.parse(saved);
+  } catch {}
   init12hClock();
   renderCoreHome();
   computeAndDisplayScore();
@@ -450,6 +456,12 @@ function renderCoreHomeNow() {
   const workTasks = (coreDataState.todos || []).filter(
     (todo) => todo.task_kind !== "ritual",
   );
+  const filteredTasks = workTasks.filter(t => {
+    const tag = String(t.tag || "");
+    if (coreDataState.taskFilterTag === null) return true;
+    if (coreDataState.taskFilterTag === "") return tag === "";
+    return tag === coreDataState.taskFilterTag;
+  });
   const destinyActive = Number(todayTelemetry.destinyTier || 0) > 0;
 
   container.innerHTML = `
@@ -499,11 +511,17 @@ function renderCoreHomeNow() {
 
         ${renderRankCardHTML()}
 
-        <section class="grid grid-cols-1" style="gap: 18px;">
-            <div class="cockpit-card stack stack-md axis-tasks-card" style="padding: 26px 28px; gap: 18px;">
+        <section class="grid" style="gap: 18px; grid-template-columns: 180px 1fr; align-items: start;">
+            <aside class="cockpit-card stack stack-md axis-task-rail" style="padding: 16px; gap: 8px; position: sticky; top: 100px; max-height: calc(100vh - 120px); overflow-y: auto;">
+                <div class="axis-panel-head" style="margin: 0; padding-bottom: 8px; border-bottom: 1px solid var(--border);">
+                    <span class="axis-section-overline" style="color: var(--hud-violet);">Focus</span>
+                </div>
+                ${renderTaskRailHTML()}
+            </aside>
+            <div class="cockpit-card stack stack-md axis-tasks-card" style="padding: 26px 28px; gap: 18px; min-width: 0;">
                 <div class="axis-panel-head">
                     <div class="stack stack-sm" style="gap: 6px;">
-                        <span class="axis-section-overline" style="color: var(--hud-violet);">Focus</span>
+                        <span class="axis-section-overline" style="color: var(--hud-violet);">${coreDataState.taskFilterTag === null ? 'All' : coreDataState.taskFilterTag === '' ? 'Inbox' : coreDataState.taskFilterTag.toUpperCase()}</span>
                         <div style="font-size: 1.14rem; font-weight: 650; letter-spacing: -0.012em;">Rituals pinned first, then work.</div>
                     </div>
                     <div class="axis-chip-row">
@@ -530,9 +548,9 @@ function renderCoreHomeNow() {
                 <div class="axis-inline-group" style="gap: 10px;">
                     <div class="axis-inline-group-head">
                         <span class="badge badge-accent">Tasks</span>
-                        <span class="axis-muted-caption">${workTasks.length} open</span>
+                        <span class="axis-muted-caption">${filteredTasks.length} open</span>
                     </div>
-                    <div class="axis-task-list" style="gap: 10px;">${renderTodoListHTML(workTasks)}</div>
+                    <div class="axis-task-list" style="gap: 10px;">${renderTodoListHTML(filteredTasks)}</div>
                 </div>
             </div>
         </section>
@@ -1161,6 +1179,35 @@ function renderTaskGroupsHTML() {
           ${blocks.join("")}
       </div>
   </section>`;
+}
+
+/* ------------------------------------------
+   TASK CATEGORY RAIL (left sidebar)
+   ------------------------------------------ */
+function renderTaskRailHTML() {
+  const all = (coreDataState.todos || []).filter((t) => t.task_kind !== "ritual");
+  const categories = [
+    { tag: null, label: "ALL" },
+    { tag: "rituals", label: "RITUALS" },
+    ...AXIS_TASK_TAGS.map(t => ({ tag: t, label: t.toUpperCase() })),
+    { tag: "", label: "INBOX" }
+  ];
+  return categories.map(cat => {
+    let count = 0;
+    if (cat.tag === null) {
+      count = all.filter(t => !t.is_done).length;
+    } else if (cat.tag === "rituals") {
+      const rituals = (coreDataState.todos || []).filter(t => t.task_kind === "ritual");
+      count = rituals.filter(t => !t.is_done).length;
+    } else {
+      count = all.filter(t => !t.is_done && String(t.tag || "") === cat.tag).length;
+    }
+    const isActive = coreDataState.taskFilterTag === cat.tag;
+    return `<button type="button" class="axis-rail-btn ${isActive ? 'active' : ''}" onclick="setTaskFilter('${cat.tag === null ? 'null' : cat.tag}')" style="display:flex; align-items:center; justify-content:space-between; padding:10px 12px; border-radius:8px; background:${isActive ? 'var(--hud-violet)' : 'transparent'}; color:${isActive ? 'var(--text-inverse)' : 'var(--text-main)'}; border:1px solid ${isActive ? 'var(--hud-violet)' : 'var(--border)'}; font-family:var(--font-mono); font-size:0.78rem; font-weight:600; letter-spacing:0.02em; transition:all 120ms ease;">
+        <span>${cat.label}</span>
+        <span style="background:${isActive ? 'rgba(255,255,255,0.15)' : 'var(--muted)'}; color:${isActive ? 'var(--text-inverse)' : 'var(--text-muted)'}; padding:2px 8px; border-radius:999px; font-size:0.65rem; font-weight:700;">${count}</span>
+    </button>`;
+  }).join('');
 }
 
 function renderClipboardHistoryHTML() {
@@ -2096,6 +2143,13 @@ function updateMarkerDraft(field, value) {
   if (field === "type")
     coreDataState.draftMarkerType = String(value || "deadline");
   if (field === "note") coreDataState.draftMarkerNote = String(value || "");
+}
+
+function setTaskFilter(tag) {
+  if (tag === 'null') tag = null;
+  coreDataState.taskFilterTag = tag;
+  localStorage.setItem('axis_task_filter', JSON.stringify(tag));
+  renderCoreHome();
 }
 
 function openTaskModal() {
