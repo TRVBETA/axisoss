@@ -32,6 +32,32 @@ let nutritionState = {
 function initNutrition() {
     renderNutritionView();
     loadNutritionFromServer({ silent: true });
+    scheduleMfpAutoSync();
+}
+
+const MFP_AUTO_SYNC_INTERVAL_MS = 60 * 60 * 1000; // 60 min
+const MFP_AUTO_SYNC_ERROR_BACKOFF_MS = 15 * 60 * 1000; // 15 min
+let mfpAutoSyncScheduled = false;
+
+function scheduleMfpAutoSync() {
+    if (mfpAutoSyncScheduled) return;
+    mfpAutoSyncScheduled = true;
+    setTimeout(() => maybeAutoSyncMfp(), 3500);
+    setInterval(() => maybeAutoSyncMfp(), MFP_AUTO_SYNC_INTERVAL_MS);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) maybeAutoSyncMfp();
+    });
+}
+
+function maybeAutoSyncMfp() {
+    if (mfpSyncInFlight || document.hidden) return;
+    if (!shouldUseNutritionServer()) return;
+    const now = Date.now();
+    const lastOk = Number(localStorage.getItem('axis_mfp_last_auto_ts') || 0);
+    const lastErr = Number(localStorage.getItem('axis_mfp_last_auto_err_ts') || 0);
+    if (lastOk && now - lastOk < MFP_AUTO_SYNC_INTERVAL_MS) return;
+    if (lastErr && now - lastErr < MFP_AUTO_SYNC_ERROR_BACKOFF_MS) return;
+    triggerMfpServerSync(null, { silent: true });
 }
 
 // Local day key (YYYY-MM-DD) — used to tag MFP-sourced water so the
@@ -257,6 +283,8 @@ async function triggerMfpServerSync(event) {
         const now = new Date().toLocaleString();
         localStorage.setItem('axis_mfp_last_sync', now);
         if (data.ok) {
+            localStorage.setItem('axis_mfp_last_auto_ts', String(Date.now()));
+            localStorage.removeItem('axis_mfp_last_auto_err_ts');
             const written = data.items_written ?? 0;
             const found = data.items_found ?? 0;
             // Hydration: adopt MFP's measured water (only sent when > 0).
@@ -281,12 +309,14 @@ async function triggerMfpServerSync(event) {
             if (typeof refreshCoreView === 'function') refreshCoreView();
             renderNutritionView();
         } else {
+            localStorage.setItem('axis_mfp_last_auto_err_ts', String(Date.now()));
             const err = data.error || data.message || 'sync failed';
             localStorage.setItem('axis_mfp_last_result', 'error: ' + err);
             console.warn('MFP sync error:', err, data.hint || '');
             renderNutritionView();
         }
     } catch (e) {
+        localStorage.setItem('axis_mfp_last_auto_err_ts', String(Date.now()));
         const now = new Date().toLocaleString();
         localStorage.setItem('axis_mfp_last_sync', now);
         localStorage.setItem('axis_mfp_last_result', 'error: ' + (e?.message || 'unknown'));
@@ -359,9 +389,12 @@ function renderCustomFoodsHTML() {
 
 function formatNutritionTime(value) {
     const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return '—';
+    const day = d.getDate();
+    const mon = d.toLocaleString('en-US', { month: 'short' });
     const h = String(d.getHours()).padStart(2, '0');
     const m = String(d.getMinutes()).padStart(2, '0');
-    return `${h}:${m}`;
+    return `${day} ${mon} · ${h}:${m}`;
 }
 
 function shouldUseNutritionServer() {

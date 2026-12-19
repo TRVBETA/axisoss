@@ -337,16 +337,19 @@ function getTaskMomentumEntry(todo = {}) {
 }
 
 function renderMomentumChips() {
-  const tasks = coreDataState.momentum?.tasks || [];
+  const tasks = (coreDataState.momentum?.tasks || []).filter(
+    (item) => Number(item.currentStreak || 0) > 0,
+  );
   if (!tasks.length) {
-    return `<div class="text-sm text-muted">No task streaks yet.</div>`;
+    return `<div class="text-sm text-muted">No active streaks yet — tick a task today.</div>`;
   }
   return `<div class="row flex-wrap" style="gap: 8px;">${tasks
     .slice(0, 6)
-    .map(
-      (item) =>
-        `<span class="badge badge-muted axis-streak-badge axis-streak-${getMomentumTierClass(item.tier?.key)}">${escapeHtml(item.tier?.label || "STREAK")} • ${item.currentStreak || 0}d</span>`,
-    )
+    .map((item) => {
+      const label = String(item.title || item.tier?.label || "Streak").trim();
+      const shortLabel = label.length > 20 ? `${label.slice(0, 19)}…` : label;
+      return `<span class="badge badge-muted axis-streak-badge axis-streak-${getMomentumTierClass(item.tier?.key)}" title="${escapeHtml(label)}">${escapeHtml(shortLabel)} • ${item.currentStreak}d</span>`;
+    })
     .join("")}</div>`;
 }
 
@@ -1778,7 +1781,11 @@ async function handleTodoAdd(e) {
         t.id === editId ? { ...t, ...(data.row || {}), pending: false } : t,
       );
       persistCoreDataSnapshot();
-      await loadDailyFromServer({ silent: true });
+      if (data.daily && typeof applyDailyServerRow === "function") {
+        applyDailyServerRow(data.daily, { silent: true });
+      } else {
+        await loadDailyFromServer({ silent: true });
+      }
       setCoreSyncVisual("quiet");
       renderTasksSectionOnly();
     } catch (err) {
@@ -1857,7 +1864,11 @@ async function handleTodoAdd(e) {
     );
     coreDataState.taskModalOpen = false;
     persistCoreDataSnapshot();
-    await loadDailyFromServer({ silent: true });
+    if (data.daily && typeof applyDailyServerRow === "function") {
+      applyDailyServerRow(data.daily, { silent: true });
+    } else {
+      await loadDailyFromServer({ silent: true });
+    }
     setCoreSyncVisual("quiet");
     if (window.axisModals) window.axisModals.close({ restoreFocus: true });
     renderTasksSectionOnly();
@@ -1959,7 +1970,11 @@ async function handleQuickTodoAdd(e) {
       todo.id === tempId ? data.row : todo,
     );
     persistCoreDataSnapshot();
-    await loadDailyFromServer({ silent: true });
+    if (data.daily && typeof applyDailyServerRow === "function") {
+      applyDailyServerRow(data.daily, { silent: true });
+    } else {
+      await loadDailyFromServer({ silent: true });
+    }
     setCoreSyncVisual("quiet");
     renderCoreHome();
   } catch (err) {
@@ -2020,7 +2035,11 @@ async function toggleTodoItem(id, isDone) {
         : todo,
     );
     persistCoreDataSnapshot();
-    await loadDailyFromServer({ silent: true });
+    if (data.daily && typeof applyDailyServerRow === "function") {
+      applyDailyServerRow(data.daily, { silent: true });
+    } else {
+      await loadDailyFromServer({ silent: true });
+    }
     setCoreSyncVisual("quiet");
     renderCoreHome();
   } catch (e) {
@@ -2062,7 +2081,11 @@ async function deleteTodoItem(id) {
     if (!resp.ok || !data.ok)
       throw new Error(data.error || `HTTP ${resp.status}`);
     persistCoreDataSnapshot();
-    await loadDailyFromServer({ silent: true });
+    if (data.daily && typeof applyDailyServerRow === "function") {
+      applyDailyServerRow(data.daily, { silent: true });
+    } else {
+      await loadDailyFromServer({ silent: true });
+    }
     setCoreSyncVisual("quiet");
     renderCoreHome();
   } catch (e) {
@@ -2104,7 +2127,11 @@ async function clearDoneTodos() {
     if (!resp.ok || !data.ok)
       throw new Error(data.error || `HTTP ${resp.status}`);
     persistCoreDataSnapshot();
-    await loadDailyFromServer({ silent: true });
+    if (data.daily && typeof applyDailyServerRow === "function") {
+      applyDailyServerRow(data.daily, { silent: true });
+    } else {
+      await loadDailyFromServer({ silent: true });
+    }
     setCoreSyncVisual("quiet");
     renderCoreHome();
   } catch (e) {

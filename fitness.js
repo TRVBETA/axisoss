@@ -31,8 +31,8 @@ const MAIN_LIFT_META = {
     hinge: { label: 'HINGE', color: '#14b8a6', repLower: 3, defaultExercise: 'Romanian Deadlift' },
     horizontal_press: { label: 'H PRESS', color: '#e08c2b', repLower: 3, defaultExercise: 'Incline Smith Bench' },
     vertical_press: { label: 'V PRESS', color: '#c4a26b', repLower: 5, defaultExercise: 'Machine Shoulder Press' },
-    horizontal_pull: { label: 'H PULL', color: '#9db3bf', repLower: 6, defaultExercise: 'Seated Wide-Grip Row' },
-    vertical_pull: { label: 'V PULL', color: '#b4c0c8', repLower: 6, defaultExercise: 'Wide-Grip Lat Pulldown' }
+    horizontal_pull: { label: 'H PULL', color: '#7fa6c9', repLower: 6, defaultExercise: 'Seated Wide-Grip Row' },
+    vertical_pull: { label: 'V PULL', color: '#d97757', repLower: 6, defaultExercise: 'Wide-Grip Lat Pulldown' }
 };
 
 const MAIN_LIFT_EXERCISE_MAP = {
@@ -347,12 +347,12 @@ function renderMainLiftCardsHTML() {
 
         return `
             <div class="cockpit-card-flat stack" style="border-color: ${status.borderColor}; padding: 14px; gap: 10px;">
-                <div class="row flex-wrap" style="justify-content: space-between; align-items: flex-start;">
-                    <div class="stack" style="gap: 6px;">
+                <div class="row" style="justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: nowrap;">
+                    <div class="stack" style="gap: 4px; min-width: 0; flex: 1;">
                         <div class="font-mono text-sm font-bold tracking-wider" style="color: ${meta.color};">${meta.label}</div>
-                        <div class="font-mono text-base font-bold" style="line-height: 1.35;">${state.activeExercise || meta.defaultExercise}</div>
+                        <div class="font-mono text-base font-bold text-truncate" style="line-height: 1.35;" title="${escapeFitnessHtml(state.activeExercise || meta.defaultExercise)}">${escapeFitnessHtml(state.activeExercise || meta.defaultExercise)}</div>
                     </div>
-                    <div class="font-mono text-sm font-bold whitespace-nowrap" style="color: ${status.textColor};">${status.label}</div>
+                    <div class="font-mono text-sm font-bold whitespace-nowrap" style="color: ${status.textColor}; flex-shrink: 0;">${status.label}</div>
                 </div>
                 <div class="grid grid-cols-2 font-mono text-sm" style="gap: 8px;">
                     <div style="background: rgba(255,255,255,0.03); padding: 8px;">
@@ -368,10 +368,10 @@ function renderMainLiftCardsHTML() {
                     <span>Best <strong class="text-main">${best ? formatSetDisplay(best.weight, best.reps) : '--'}</strong></span>
                     <span>Δ <strong style="color: ${delta >= 0 ? 'var(--hud-optimal)' : 'var(--hud-critical)'};">${latest && first ? `${delta >= 0 ? '+' : ''}${delta.toFixed(1)}` : '--'}</strong></span>
                 </div>
-                <div class="row flex-wrap" style="gap: 8px;">
-                    <button class="tactical-btn" style="padding: 5px 10px; font-size: 0.66rem;" onclick="quickLogMainLift('${pattern}')">QUICK</button>
-                    <button class="tactical-btn cyan" style="padding: 5px 10px; font-size: 0.66rem;" onclick="setActiveMainLiftExercise('${pattern}')">SET</button>
-                    <button class="tactical-btn" style="padding: 5px 10px; font-size: 0.66rem; border-color: ${meta.color};" onclick="toggleMainLiftHistory('${pattern}')">${expanded ? 'HIDE' : 'HISTORY'}</button>
+                <div class="row" style="gap: 6px; flex-wrap: nowrap;">
+                    <button class="tactical-btn tactical-btn-sm" style="flex: 1;" onclick="quickLogMainLift('${pattern}')">Quick</button>
+                    <button class="tactical-btn tactical-btn-sm cyan" style="flex: 1;" onclick="setActiveMainLiftExercise('${pattern}')">Set</button>
+                    <button class="tactical-btn tactical-btn-sm" style="flex: 1; border-color: ${meta.color};" onclick="toggleMainLiftHistory('${pattern}')">${expanded ? 'Hide' : 'History'}</button>
                 </div>
                 ${expanded ? renderMainLiftHistoryHTML(pattern) : ''}
             </div>
@@ -1152,12 +1152,19 @@ function renderMuscleVolumeHTML() {
         const last = vals[vals.length - 1] || 0;
         const target = last >= 10 && last <= 20 ? 'optimal' : (last < 10 ? 'under' : 'over');
         const color = target === 'optimal' ? 'var(--hud-optimal)' : (target === 'under' ? 'var(--hud-warning)' : 'var(--hud-critical)');
-        return `<div class="cockpit-card-flat stack" style="padding:10px; gap:6px;">
-            <div class="row" style="justify-content:space-between;">
+        const maxVal = Math.max(12, ...vals);
+        const bars = vals.map((v, idx) => {
+            const pct = Math.max(8, Math.round((v / maxVal) * 100));
+            const isLast = idx === vals.length - 1;
+            const barColor = isLast ? color : 'rgba(255,255,255,0.22)';
+            return `<span title="${weeks[idx]}: ${v.toFixed(1)} sets" style="flex:1; height:${pct}%; background:${barColor}; border-radius:2px; min-height:2px;"></span>`;
+        }).join('');
+        return `<div class="cockpit-card-flat stack" style="padding:10px 12px; gap:8px;">
+            <div class="row" style="justify-content:space-between; align-items:baseline;">
                 <span class="font-mono text-sm font-bold">${muscle}</span>
-                <span class="font-mono text-sm font-bold" style="color:${color};">${last.toFixed(1)} sets</span>
+                <span class="font-mono text-sm font-bold" style="color:${color}; font-variant-numeric: tabular-nums;">${last.toFixed(1)} sets</span>
             </div>
-            <div class="font-mono text-xs text-muted">${vals.map(v => v.toFixed(1)).join(' · ')}</div>
+            <div style="display:flex; align-items:flex-end; gap:4px; height:24px;" aria-label="8-week set volume">${bars}</div>
         </div>`;
     }).join('');
 }
@@ -1168,9 +1175,12 @@ function renderBestSetsHTML() {
     if (keys.length === 0) return `<div class="font-mono text-sm text-muted">No data yet.</div>`;
     return keys.map(ex => {
         const b = best[ex];
-        return `<div class="cockpit-card-flat" style="padding:8px;">
-            <div class="font-mono text-sm font-bold">${ex}</div>
-            <div class="font-mono text-xs text-muted">${b.weight}×${b.reps} (e1RM ~${b.e1rm}) · ${b.date || ''}</div>
+        return `<div class="cockpit-card-flat" style="padding:10px 12px;">
+            <div class="font-mono text-sm font-bold text-truncate" title="${escapeFitnessHtml(ex)}">${escapeFitnessHtml(ex)}</div>
+            <div class="font-mono text-xs text-muted" style="margin-top:4px; display:flex; justify-content:space-between; gap:8px; align-items:center;">
+                <span>${b.weight}×${b.reps} (~${b.e1rm})</span>
+                <span style="white-space:nowrap; opacity:0.8;">${escapeFitnessHtml(b.date || '')}</span>
+            </div>
         </div>`;
     }).join('');
 }

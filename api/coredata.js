@@ -120,12 +120,14 @@ export default async function handler(req, res) {
         incomingCritical: !!req.body?.incomingCritical,
         tag: req.body?.tag
       });
-      return res.status(200).json({ ok: true, row });
+      const daily = await getDailyTelemetry().catch(() => null);
+      return res.status(200).json({ ok: true, row, daily });
     }
 
     if (action === 'todo-toggle') {
       const row = await toggleTodo(String(req.body?.id || ''), !!req.body?.isDone);
-      return res.status(200).json({ ok: true, row });
+      const daily = await getDailyTelemetry().catch(() => null);
+      return res.status(200).json({ ok: true, row, daily });
     }
 
     if (action === 'todo-update') {
@@ -140,17 +142,20 @@ export default async function handler(req, res) {
         doneDefinition: req.body?.doneDefinition,
         tag: req.body?.tag
       });
-      return res.status(200).json({ ok: true, row });
+      const daily = await getDailyTelemetry().catch(() => null);
+      return res.status(200).json({ ok: true, row, daily });
     }
 
     if (action === 'todo-delete') {
       await deleteTodo(String(req.body?.id || ''));
-      return res.status(200).json({ ok: true });
+      const daily = await getDailyTelemetry().catch(() => null);
+      return res.status(200).json({ ok: true, daily });
     }
 
     if (action === 'todo-clear-done') {
       await clearCompletedTodos();
-      return res.status(200).json({ ok: true });
+      const daily = await getDailyTelemetry().catch(() => null);
+      return res.status(200).json({ ok: true, daily });
     }
 
     if (action === 'marker-save') {

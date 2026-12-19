@@ -36,7 +36,7 @@ function renderJournalView() {
             <span class="text-sm text-muted">${journalState.syncMode === 'server' ? 'SERVER SYNC' : 'LOCAL / DRAFT SAFE'}</span>
         </div>
 
-        <section class="grid grid-cols-1 md-grid-cols-2" style="gap: 20px; align-items: start;">
+        <section class="grid grid-cols-1 md-grid-cols-2" style="gap: 20px; align-items: stretch;">
             <div class="cockpit-card stack stack-md">
                 <div class="font-mono text-base font-semibold text-accent">QUICK ENTRY</div>
                 <form onsubmit="handleJournalSave(event)" class="stack stack-sm">
@@ -47,7 +47,7 @@ function renderJournalView() {
                     </div>
                     <textarea id="journal-entry-input" class="tactical-input w-full" rows="8" placeholder="Quick thoughts, ideas, logs, reflections..." onfocus="setJournalEditing(true)" onblur="setJournalEditing(false)" oninput="updateJournalDraft(this.value)">${escapeJournalHtml(journalState.draftContent)}</textarea>
                     <input id="journal-tags-input" class="tactical-input w-full" placeholder="Tags (comma separated)" value="${escapeJournalHtml(journalState.draftTags)}" onfocus="setJournalEditing(true)" onblur="setJournalEditing(false)" oninput="updateJournalDraftTags(this.value)">
-                    <button type="submit" class="tactical-btn w-full" style="justify-content: center;">SAVE ENTRY</button>
+                    <button type="submit" class="tactical-btn tactical-btn-primary w-full" style="justify-content: center;">Save entry</button>
                 </form>
             </div>
 

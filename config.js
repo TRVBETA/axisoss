@@ -79,14 +79,14 @@ function renderConfigView() {
         <div class="stack" style="gap: 24px;">
             <div class="cockpit-card stack" style="padding: 24px;">
                 <div class="font-mono font-bold text-main">PROFILE</div>
-                <form onsubmit="handleSaveNameConfig(event)" class="stack stack-sm">
+                <form onsubmit="handleSaveNameConfig(event)" class="stack stack-sm" style="max-width: 620px;">
                     <label class="form-label">Name</label>
                     <div class="row flex-wrap" style="gap: 12px; align-items: stretch;">
                         <input type="text" class="tactical-input flex-1" id="config-input-name" placeholder="Your name" value="${escapeConfigHtml(hudConfigState.commanderName)}" maxlength="40" required>
                         <button type="submit" class="tactical-btn">Save</button>
                     </div>
                 </form>
-                <form onsubmit="handleSaveBirthdayConfig(event)" class="stack stack-sm">
+                <form onsubmit="handleSaveBirthdayConfig(event)" class="stack stack-sm" style="max-width: 620px;">
                     <label class="form-label">Birthday</label>
                     <div class="row flex-wrap" style="gap: 12px; align-items: stretch;">
                         <input type="date" class="tactical-input flex-1" id="config-input-birthday" value="${escapeConfigHtml(hudConfigState.birthday)}" max="${new Date().toISOString().slice(0, 10)}">
@@ -96,27 +96,30 @@ function renderConfigView() {
                 </form>
             </div>
 
-            <div class="grid grid-cols-1 md-grid-cols-2" style="gap: 24px; align-items: start;">
+            <div class="grid grid-cols-1 md-grid-cols-2" style="gap: 24px; align-items: stretch;">
             <div class="cockpit-card stack" style="padding: 24px;">
                     <div class="font-mono font-bold text-accent">APPEARANCE + NAV</div>
-                    <div class="grid grid-cols-1 md-grid-cols-2" style="gap: 12px;">
-                        <button onclick="handleSelectTheme('mono')" class="tactical-btn axis-settings-choice ${hudConfigState.theme === 'mono' ? 'active' : ''}" style="justify-content: center; min-height: 46px; border-color: #e5e5e5;">MONO</button>
-                        <button onclick="handleSelectTheme('warning')" class="tactical-btn axis-settings-choice ${hudConfigState.theme === 'warning' ? 'active' : ''}" style="justify-content: center; min-height: 46px; border-color: #d79a52;">DUNE</button>
-                        <button onclick="handleSelectTheme('cyan')" class="tactical-btn axis-settings-choice ${hudConfigState.theme === 'cyan' ? 'active' : ''}" style="justify-content: center; min-height: 46px; border-color: #9eb8cf;">ICE</button>
-                        <button onclick="handleSelectTheme('optimal')" class="tactical-btn axis-settings-choice ${hudConfigState.theme === 'optimal' ? 'active' : ''}" style="justify-content: center; min-height: 46px; border-color: #97b589;">MOSS</button>
-                        <button onclick="handleSelectTheme('violet')" class="tactical-btn axis-settings-choice ${hudConfigState.theme === 'violet' ? 'active' : ''}" style="justify-content: center; min-height: 46px; border-color: #c78749;">AMBER</button>
+                    <div class="axis-section-overline">Theme</div>
+                    <div class="grid grid-cols-1 md-grid-cols-2" style="gap: 10px;">
+                        <button onclick="handleSelectTheme('mono')" class="tactical-btn axis-settings-choice ${hudConfigState.theme === 'mono' ? 'active' : ''}" style="justify-content: center; min-height: 42px; border-color: #e5e5e5;">MONO</button>
+                        <button onclick="handleSelectTheme('warning')" class="tactical-btn axis-settings-choice ${hudConfigState.theme === 'warning' ? 'active' : ''}" style="justify-content: center; min-height: 42px; border-color: #d79a52;">DUNE</button>
+                        <button onclick="handleSelectTheme('cyan')" class="tactical-btn axis-settings-choice ${hudConfigState.theme === 'cyan' ? 'active' : ''}" style="justify-content: center; min-height: 42px; border-color: #9eb8cf;">ICE</button>
+                        <button onclick="handleSelectTheme('optimal')" class="tactical-btn axis-settings-choice ${hudConfigState.theme === 'optimal' ? 'active' : ''}" style="justify-content: center; min-height: 42px; border-color: #97b589;">MOSS</button>
+                        <button onclick="handleSelectTheme('violet')" class="tactical-btn axis-settings-choice ${hudConfigState.theme === 'violet' ? 'active' : ''}" style="justify-content: center; min-height: 42px; border-color: #c78749;">AMBER</button>
                     </div>
-                    <div class="grid grid-cols-1 md-grid-cols-2" style="gap: 12px;">
-                        <button onclick="handleSelectFontPreset('modern')" class="tactical-btn axis-settings-choice ${hudConfigState.fontPreset === 'modern' ? 'active' : ''}" style="justify-content: center; min-height: 46px;">MODERN</button>
-                        <button onclick="handleSelectFontPreset('default')" class="tactical-btn axis-settings-choice ${hudConfigState.fontPreset === 'default' ? 'active' : ''}" style="justify-content: center; min-height: 46px;">SYSTEM</button>
-                        <button onclick="handleSelectFontPreset('compact')" class="tactical-btn axis-settings-choice ${hudConfigState.fontPreset === 'compact' ? 'active' : ''}" style="justify-content: center; min-height: 46px;">COMPACT</button>
-                        <button onclick="handleSelectFontPreset('classic')" class="tactical-btn axis-settings-choice ${hudConfigState.fontPreset === 'classic' ? 'active' : ''}" style="justify-content: center; min-height: 46px;">CLASSIC</button>
+                    <div class="axis-section-overline">Density</div>
+                    <div class="grid grid-cols-1 md-grid-cols-2" style="gap: 10px;">
+                        <button onclick="handleSelectFontPreset('modern')" class="tactical-btn axis-settings-choice ${hudConfigState.fontPreset === 'modern' ? 'active' : ''}" style="justify-content: center; min-height: 42px;">MODERN</button>
+                        <button onclick="handleSelectFontPreset('default')" class="tactical-btn axis-settings-choice ${hudConfigState.fontPreset === 'default' ? 'active' : ''}" style="justify-content: center; min-height: 42px;">SYSTEM</button>
+                        <button onclick="handleSelectFontPreset('compact')" class="tactical-btn axis-settings-choice ${hudConfigState.fontPreset === 'compact' ? 'active' : ''}" style="justify-content: center; min-height: 42px;">COMPACT</button>
+                        <button onclick="handleSelectFontPreset('classic')" class="tactical-btn axis-settings-choice ${hudConfigState.fontPreset === 'classic' ? 'active' : ''}" style="justify-content: center; min-height: 42px;">CLASSIC</button>
                     </div>
-                    <div class="grid font-mono text-base" style="grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px;">
-                        ${['fitness', 'music', 'library', 'journal', 'design', 'nutrition'].map(mod => {
+                    <div class="axis-section-overline">Visible tabs</div>
+                    <div class="grid font-mono text-base" style="grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px;">
+                        ${['fitness', 'music', 'library', 'journal', 'design', 'nutrition', 'sleep'].map(mod => {
                             const isHidden = hudConfigState.hiddenModules.includes(mod);
                             return `
-                                <label class="row cursor-pointer" style="background: rgba(255,255,255,0.03); padding: 12px; border: 1px solid ${isHidden ? 'rgba(255,255,255,0.10)' : 'rgba(151,181,137,0.24)'}; gap: 10px; border-radius: 18px;">
+                                <label class="row cursor-pointer" style="background: rgba(255,255,255,0.03); padding: 10px 12px; border: 1px solid ${isHidden ? 'rgba(255,255,255,0.08)' : 'rgba(151,181,137,0.24)'}; gap: 10px; border-radius: 10px;">
                                     <input type="checkbox" ${!isHidden ? 'checked' : ''} onchange="toggleModuleNavTab('${mod}')"> ${mod.toUpperCase()}
                                 </label>
                             `;
@@ -145,7 +148,7 @@ function renderConfigView() {
                     <div class="font-mono font-bold text-warning">REMINDERS</div>
                     <button type="button" class="tactical-btn" style="padding: 5px 10px; font-size: 0.68rem;" onclick="reloadConfigReminders()">${configRemindersState.loading ? 'SYNCING' : 'REFRESH'}</button>
                 </div>
-                <form onsubmit="handleReminderDraftSave(event)" class="stack stack-sm">
+                <form onsubmit="handleReminderDraftSave(event)" class="stack stack-sm" style="max-width: 680px;">
                     <input type="text" class="tactical-input" placeholder="Reminder title" value="${escapeConfigHtml(configRemindersState.draftTitle)}" oninput="updateReminderDraft('title', this.value)" maxlength="120" required>
                     <input type="text" class="tactical-input" placeholder="Body (optional)" value="${escapeConfigHtml(configRemindersState.draftBody)}" oninput="updateReminderDraft('body', this.value)" maxlength="500">
                     <div class="row flex-wrap" style="gap: 12px; align-items: stretch;">
@@ -201,7 +204,6 @@ function renderConfigView() {
                     <button type="button" class="tactical-btn" onclick="exportAxisSettingsSnapshot()">EXPORT SETTINGS ONLY</button>
                     <button type="button" class="tactical-btn" onclick="openAxisImportPicker()">IMPORT SNAPSHOT</button>
                 </div>
-                <div class="font-mono text-sm text-muted config-info-wrap">Safe update order: 1) export backup 2) apply schema SQL if needed 3) deploy zip 4) test fitness, nutrition, and Core sync.</div>
                 <div class="font-mono text-sm" style="color: var(--text-main); min-height: 18px;">${escapeConfigHtml(configOpsState.importStatus || '')}</div>
             </div>
 
@@ -210,11 +212,11 @@ function renderConfigView() {
                     <div class="font-mono font-bold text-optimal">SERVER</div>
                     <div class="stack font-mono text-base" style="gap: 12px;">
                         <div class="row" style="justify-content: space-between; gap: 16px;">
-                            <span class="text-muted">Server access</span>
+                            <span class="text-muted">SERVER ACCESS</span>
                             <span class="text-optimal font-bold">NO KEYS IN BROWSER</span>
                         </div>
                         <div class="row" style="justify-content: space-between; gap: 16px;">
-                            <span class="text-muted">Current state</span>
+                            <span class="text-muted">CURRENT STATE</span>
                             <span id="config-db-mirror" class="text-main font-bold">${getDbMirrorStatus()}</span>
                         </div>
                     </div>
