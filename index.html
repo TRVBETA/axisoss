@@ -11,6 +11,12 @@
     <link rel="apple-touch-icon" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='42' fill='none' stroke='%23c89c64' stroke-width='5'/><circle cx='50' cy='50' r='5' fill='%23c89c64'/></svg>" />
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%23020203'/><circle cx='50' cy='50' r='30' fill='none' stroke='%23c89c64' stroke-width='6'/><circle cx='50' cy='50' r='7' fill='%23c89c64'/></svg>" />
     <title>AXIS // Personal Operating System</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="stylesheet" href="styles.css" />
   </head>
@@ -47,15 +53,9 @@
             spellcheck="false"
             enterkeyhint="go"
             pattern="[0-9]*"
-            class="tactical-input"
-            placeholder="PIN"
+            class="tactical-input axis-pin-input"
+            placeholder="Enter PIN"
             aria-label="PIN"
-            style="
-              text-align: center;
-              font-size: 1.2rem;
-              letter-spacing: 0.32em;
-              -webkit-text-security: disc;
-            "
           />
           <button
             type="submit"
@@ -191,10 +191,8 @@
 
       <div class="hud-time-container">
         <div>
-          <div class="live-clock-text" id="hud-live-clock">12:00:00 AM</div>
-          <div class="live-date-text" id="hud-live-date">
-            WED // 19 JUN 2026
-          </div>
+          <div class="live-clock-text" id="hud-live-clock">—:—</div>
+          <div class="live-date-text" id="hud-live-date">—</div>
         </div>
       </div>
     </header>
@@ -282,6 +280,7 @@
       window.axisModulesBooted = false;
       window.axisAutoSyncTimer = null;
       window.axisAutoSyncBusy = false;
+      window.axisLastDeltaFingerprint = "";
 
       function setAxisSyncState(state = "quiet", detail = "") {
         const chip = document.getElementById("hud-sync-chip");
@@ -384,7 +383,7 @@
         return applied > 0;
       }
 
-      async function runAxisDeltaSync({ silent = true } = {}) {
+      async function runAxisDeltaSync({ silent = true, force = false } = {}) {
         // watchdog: without a timeout, a hung network request would hold
         // axisAutoSyncBusy forever and silently freeze sync until reload
         const controller = new AbortController();
@@ -398,8 +397,13 @@
           });
           const data = await resp.json().catch(() => ({}));
           if (!resp.ok || !data.ok) throw new Error(data.error || `HTTP ${resp.status}`);
+          const fingerprint = JSON.stringify(data);
+          if (!force && fingerprint === window.axisLastDeltaFingerprint) {
+            return true; // nothing changed — skip redundant module re-renders
+          }
           const applied = await applyAxisDeltaPayload(data, { silent });
           if (!applied) throw new Error("EMPTY DELTA");
+          window.axisLastDeltaFingerprint = fingerprint;
           return true;
         } catch (e) {
           await runAxisLegacySync({ silent });
@@ -413,13 +417,13 @@
         if (typeof verifyDatabaseConnection === "function") {
           try { await verifyDatabaseConnection(); } catch (e) {}
         }
-        await runAxisDeltaSync({ silent: true });
+        await runAxisDeltaSync({ silent: true, force: true });
       }
 
-      function startAxisModules() {
+      function startAxisModules({ skipImmediateSync = false } = {}) {
         if (window.axisModulesBooted) {
           if (typeof initSupabase === "function") initSupabase();
-          startAxisAutoSync();
+          startAxisAutoSync({ immediate: !skipImmediateSync });
           startAxisMirror();
           if (typeof updateHudAgeChip === "function") updateHudAgeChip();
           setAxisSyncState("quiet");
@@ -444,7 +448,7 @@
         if (typeof initConfig === "function") initConfig();
         if (typeof updateHudAgeChip === "function") updateHudAgeChip();
         setAxisSyncState("quiet");
-        startAxisAutoSync();
+        startAxisAutoSync({ immediate: !skipImmediateSync });
         if (window.axisIdle && typeof window.axisIdle.init === "function") {
           window.axisIdle.init();
         }
@@ -481,7 +485,7 @@
         if (axisUserIsEditing()) return;
 
         window.axisAutoSyncBusy = true;
-        setAxisSyncState("busy");
+        const slowSyncTimer = setTimeout(() => setAxisSyncState("busy"), 900);
         try {
           await runAxisDeltaSync({ silent: true });
           setAxisSyncState("quiet");
@@ -489,14 +493,15 @@
           console.warn("AXIS autosync tick failed:", error);
           setAxisSyncState("warn", "Sync hold");
         } finally {
+          clearTimeout(slowSyncTimer);
           window.axisAutoSyncBusy = false;
         }
       }
 
-      function startAxisAutoSync() {
+      function startAxisAutoSync({ immediate = true } = {}) {
         if (window.axisAutoSyncTimer) return;
-        runAxisAutoSyncTick();
-        window.axisAutoSyncTimer = setInterval(runAxisAutoSyncTick, 5000);
+        if (immediate) runAxisAutoSyncTick();
+        window.axisAutoSyncTimer = setInterval(runAxisAutoSyncTick, 20000);
       }
 
       // Connection recovery. supabaseClient.mode only flips back to "online"
@@ -549,14 +554,14 @@
           }
 
           showBootLoading("Loading your system…");
-          startAxisModules();
+          startAxisModules({ skipImmediateSync: true });
           startAxisMirror();
           await Promise.race([
             runInitialSync(),
             new Promise((resolve) => setTimeout(resolve, 8000)),
           ]);
           hideBootLoading();
-        }, 2800);
+        }, 450);
       });
 
       // PWA: offline shell. Registered after load; fully optional — if it
@@ -612,7 +617,7 @@
         // Stronger signal than a click — a module switch means intent.
         window.dispatchEvent(new CustomEvent("axis:nav"));
 
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        window.scrollTo(0, 0);
       }
 
       // ---- AXIS Mirror: behaviour observatory ----

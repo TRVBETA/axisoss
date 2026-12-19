@@ -80,8 +80,8 @@ function renderNutritionView() {
                         <div class="font-mono font-bold text-accent">MFP SOURCE</div>
                         <span id="axis-mfp-config-state" class="font-mono" style="font-size: 0.62rem; opacity: 0.75;">checking…</span>
                     </div>
-                    <div class="font-mono text-sm text-muted" style="line-height: 1.6; background: rgba(255,255,255,0.03); padding: 12px 14px;">
-                        Meals + water come from MyFitnessPal (app API). One entry per meal, exact day totals. Log in MFP; sync here. Manual logging was retired 2026-10-10 (v58).
+                    <div class="axis-quiet-note">
+                        Meals and water sync directly from MyFitnessPal. Log in MFP, then sync here.
                     </div>
                     ${renderMfpServerSyncButton()}
                 </div>
@@ -218,11 +218,8 @@ function renderMfpServerSyncButton() {
     const lastResult = rawResult.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 280);
     const isError = /^error/i.test(lastResult);
     return `
-        <div style="margin-top: 10px; font-size: 0.7rem; letter-spacing: 0.08em; line-height: 1.7; display: flex; flex-direction: column; gap: 6px;">
-            <div>
-                <a id="axis-mfp-sync-link" href="#" onclick="triggerMfpServerSync(event)" style="color: var(--hud-cyan); text-decoration: underline;">Sync from MFP now</a>
-                <span style="opacity: 0.6;">— pulls today's meal totals from MFP (app API).</span>
-            </div>
+        <div style="margin-top: 6px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start;">
+            <button id="axis-mfp-sync-link" type="button" class="tactical-btn" onclick="triggerMfpServerSync(event)">Sync from MFP now</button>
             ${lastSync ? `<div style="font-size: 0.62rem; line-height: 1.55; padding: 7px 9px; border-radius: 6px; word-break: break-word; white-space: normal; opacity: 0.9; border: 1px solid ${isError ? 'rgba(217, 119, 119, 0.35)' : 'rgba(151, 181, 137, 0.22)'}; background: ${isError ? 'rgba(217, 119, 119, 0.07)' : 'rgba(151, 181, 137, 0.07)'}; color: ${isError ? 'var(--hud-critical)' : 'var(--hud-optimal)'};">last sync: ${escapeNutritionHtml(lastSync)}${lastResult ? '<br>' + escapeNutritionHtml(lastResult) : ''}</div>` : ''}
         </div>
     `;

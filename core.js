@@ -468,16 +468,16 @@ function renderCoreHomeNow() {
         <section class="axis-hero-grid">
             <div class="cockpit-card axis-score-card">
                 <div class="axis-panel-head">
-                    <div class="stack stack-sm" style="gap: 8px;">
+                    <div class="stack stack-sm" style="gap: 6px;">
                         <span class="axis-section-overline">Today</span>
                         <div class="axis-score-figure">${dayScore}</div>
                     </div>
-                    <div class="stack stack-sm" style="align-items: flex-end; gap: 10px;">
-                        <span class="badge badge-accent">${todayTelemetry.gradeV4 || "ROT"}</span>
-                        <span class="badge badge-muted">Effort ${effort}/90</span>
-                        ${destinyActive ? `<span class="badge badge-warning">Destiny T${todayTelemetry.destinyTier}</span>` : `<span class="badge badge-muted">No destiny</span>`}
-                        <span class="badge ${todayTelemetry.mustWinDoneV4 ? "badge-optimal" : "badge-warning"}">${todayTelemetry.mustWinDoneV4 ? "Must-win done" : "Must-win gate"}</span>
-                    </div>
+                    <span class="badge badge-accent">${todayTelemetry.gradeV4 || "ROT"}</span>
+                </div>
+                <div class="axis-today-meta-row">
+                    <span class="badge badge-muted">Effort ${effort}/90</span>
+                    <span class="badge ${todayTelemetry.mustWinDoneV4 ? "badge-optimal" : "badge-warning"}">${todayTelemetry.mustWinDoneV4 ? "Must-win done" : "Must-win gate"}</span>
+                    ${destinyActive ? `<span class="badge badge-warning">Destiny T${todayTelemetry.destinyTier}</span>` : ""}
                 </div>
                 <div class="axis-score-strip">
                     <div class="axis-mini-stat"><span class="axis-mini-stat-label">Nutrition</span><strong class="axis-mini-stat-value">${todayTelemetry.nutritionScoreV4 || 0}</strong></div>
@@ -499,35 +499,35 @@ function renderCoreHomeNow() {
             </div>
 
             <div class="cockpit-card axis-momentum-card">
-                <div class="stack stack-sm" style="gap: 8px;">
+                <div class="stack stack-sm" style="gap: 6px;">
                     <span class="axis-section-overline">Momentum</span>
-                    <div style="font-size: clamp(2rem, 6vw, 3.1rem); font-weight: 700; letter-spacing: -0.05em; line-height: 0.98;">${coreDataState.momentum?.taskTotals?.currentBest || 0}d</div>
+                    <div class="axis-momentum-figure">${coreDataState.momentum?.taskTotals?.currentBest || 0}d</div>
                     <div class="axis-muted-caption">Longest ${coreDataState.momentum?.taskTotals?.longestBest || 0}d • Active ${coreDataState.momentum?.taskTotals?.active || 0}</div>
                 </div>
                 ${renderMomentumChips()}
-                <div class="axis-quiet-note">Task momentum is now derived from actual completion history. Ritual streaks still exist, but the main momentum block is task-based.</div>
+                <div class="axis-quiet-note">Task momentum derives from actual completion history.</div>
             </div>
         </section>
 
         ${renderRankCardHTML()}
 
-        <section class="grid" style="gap: 18px; grid-template-columns: 180px 1fr; align-items: start;">
-            <aside class="cockpit-card stack stack-md axis-task-rail" style="padding: 16px; gap: 8px; position: sticky; top: 100px; max-height: calc(100vh - 120px); overflow-y: auto;">
-                <div class="axis-panel-head" style="margin: 0; padding-bottom: 8px; border-bottom: 1px solid var(--border);">
+        <section class="axis-tasks-layout">
+            <aside class="cockpit-card stack stack-md axis-task-rail">
+                <div class="axis-panel-head axis-task-rail-head">
                     <span class="axis-section-overline" style="color: var(--hud-violet);">Focus</span>
                 </div>
                 ${renderTaskRailHTML()}
             </aside>
-            <div class="cockpit-card stack stack-md axis-tasks-card" style="padding: 26px 28px; gap: 18px; min-width: 0;">
+            <div class="cockpit-card stack stack-md axis-tasks-card">
                 <div class="axis-panel-head">
-                    <div class="stack stack-sm" style="gap: 6px;">
+                    <div class="stack stack-sm" style="gap: 4px;">
                         <span class="axis-section-overline" style="color: var(--hud-violet);">${coreDataState.taskFilterTag === null ? 'All' : coreDataState.taskFilterTag === '' ? 'Inbox' : coreDataState.taskFilterTag.toUpperCase()}</span>
-                        <div style="font-size: 1.14rem; font-weight: 650; letter-spacing: -0.012em;">Rituals pinned first, then work.</div>
+                        <div class="axis-card-subtitle">Rituals pinned first, then work.</div>
                     </div>
                     <div class="axis-chip-row">
                         <button id="axis-open-task-modal" type="button" class="tactical-btn tactical-btn-primary" onclick="openTaskModal()">Add task</button>
-                        <button type="button" class="tactical-btn" style="padding: 5px 10px; font-size: 0.68rem;" onclick="clearDoneTodos()">Clear done</button>
-                        <button type="button" class="tactical-btn" style="padding: 5px 10px; font-size: 0.68rem;" onclick="openHistoryModal()">History</button>
+                        <button type="button" class="tactical-btn tactical-btn-sm" onclick="clearDoneTodos()">Clear done</button>
+                        <button type="button" class="tactical-btn tactical-btn-sm" onclick="openHistoryModal()">History</button>
                     </div>
                 </div>
                 <form class="axis-quick-add" onsubmit="handleQuickTodoAdd(event)">
@@ -560,9 +560,9 @@ function renderCoreHomeNow() {
         <section class="grid grid-cols-1 md-grid-cols-2" style="gap: 18px; align-items: start;">
             <div class="cockpit-card stack stack-md">
                 <div class="axis-panel-head">
-                    <div class="stack stack-sm" style="gap: 6px;">
+                    <div class="stack stack-sm" style="gap: 4px;">
                         <span class="axis-section-overline">Weekly review</span>
-                        <div style="font-size: 1.05rem; font-weight: 650; letter-spacing: -0.01em;">Enough signal, not more.</div>
+                        <div class="axis-card-subtitle">Enough signal, not more.</div>
                     </div>
                 </div>
                 ${renderWeeklyReviewHTML()}
@@ -570,14 +570,14 @@ function renderCoreHomeNow() {
 
             <div class="cockpit-card stack stack-md">
                 <div class="axis-panel-head">
-                    <div class="stack stack-sm" style="gap: 6px;">
+                    <div class="stack stack-sm" style="gap: 4px;">
                         <span class="axis-section-overline">Clipboard</span>
-                        <div style="font-size: 1.05rem; font-weight: 650; letter-spacing: -0.01em;">Latest captured thought.</div>
+                        <div class="axis-card-subtitle">Latest captured thought.</div>
                     </div>
                     <span class="badge ${clipboardState.syncMode === "server" ? "badge-accent" : "badge-muted"}">${clipboardState.syncMode === "server" ? "Server" : "Local"}</span>
                 </div>
                 <div class="axis-clipboard-preview">
-                    <div style="font-family: var(--font-mono); font-size: 0.84rem; color: var(--text-main); line-height: 1.72; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; word-break: break-word;">${escapeHtml(latestClipboard)}</div>
+                    <div class="axis-clipboard-text">${escapeHtml(latestClipboard)}</div>
                 </div>
                 <div class="axis-chip-row">
                     <button id="axis-open-clipboard-modal" type="button" class="tactical-btn" onclick="openClipboardModal()">Open</button>
@@ -951,7 +951,6 @@ function renderWeeklyReviewHTML() {
             <span class="badge badge-muted">Farming ${(Number(todayTelemetry.farmingRatioV4 || 0) * 100).toFixed(0)}%</span>
             <span class="badge ${todayTelemetry.mustWinDoneV4 ? "badge-optimal" : "badge-warning"}">${todayTelemetry.mustWinDoneV4 ? "Must-win landed" : "Must-win missing"}</span>
         </div>
-        <div class="axis-muted-caption">Avg score still uses the legacy weekly row until weekly V4 rollup gets its own backend summary. Daily V4 scoring is already live.</div>
     `;
 }
 
@@ -1203,9 +1202,9 @@ function renderTaskRailHTML() {
       count = all.filter(t => !t.is_done && String(t.tag || "") === cat.tag).length;
     }
     const isActive = coreDataState.taskFilterTag === cat.tag;
-    return `<button type="button" class="axis-rail-btn ${isActive ? 'active' : ''}" onclick="setTaskFilter('${cat.tag === null ? 'null' : cat.tag}')" style="display:flex; align-items:center; justify-content:space-between; padding:10px 12px; border-radius:8px; background:${isActive ? 'var(--hud-violet)' : 'transparent'}; color:${isActive ? 'var(--text-inverse)' : 'var(--text-main)'}; border:1px solid ${isActive ? 'var(--hud-violet)' : 'var(--border)'}; font-family:var(--font-mono); font-size:0.78rem; font-weight:600; letter-spacing:0.02em; transition:all 120ms ease;">
+    return `<button type="button" class="axis-rail-btn ${isActive ? 'active' : ''}" onclick="setTaskFilter('${cat.tag === null ? 'null' : cat.tag}')" style="display:flex; align-items:center; justify-content:space-between; padding:9px 11px; border-radius:8px; background:${isActive ? 'var(--hud-violet)' : 'transparent'}; color:${isActive ? 'var(--text-dark)' : 'var(--text-main)'}; border:1px solid ${isActive ? 'var(--hud-violet)' : 'var(--line-soft)'}; font-family:var(--font-mono); font-size:0.76rem; font-weight:600; letter-spacing:0.02em; transition:all 120ms ease;">
         <span>${cat.label}</span>
-        <span style="background:${isActive ? 'rgba(255,255,255,0.15)' : 'var(--muted)'}; color:${isActive ? 'var(--text-inverse)' : 'var(--text-muted)'}; padding:2px 8px; border-radius:999px; font-size:0.65rem; font-weight:700;">${count}</span>
+        <span style="background:${isActive ? 'rgba(0,0,0,0.16)' : 'rgba(255,255,255,0.06)'}; color:${isActive ? 'var(--text-dark)' : 'var(--text-muted)'}; padding:2px 7px; border-radius:6px; font-size:0.65rem; font-weight:700;">${count}</span>
     </button>`;
   }).join('');
 }

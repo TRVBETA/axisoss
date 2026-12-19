@@ -167,7 +167,7 @@ function renderLibraryView() {
                 <div class="row flex-wrap" style="justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.05);">
                     <div class="font-mono text-base font-bold text-main">READING QUEUE</div>
                     <div class="axis-chip-row">
-                        <span class="badge badge-muted">${totalBooks} books</span>
+                        <span class="badge badge-muted">${totalBooks} ${totalBooks === 1 ? 'book' : 'books'}</span>
                         <span class="badge badge-muted">${totalReadPages} pages</span>
                     </div>
                 </div>
@@ -250,15 +250,15 @@ function renderBookCardHTML(book) {
         : `${current} / ${total}`;
 
     return `
-        <div class="cockpit-card row flex-wrap" style="padding: 18px 20px; gap: 18px; align-items: center; justify-content: space-between; border-left: 4px solid ${isResolved ? 'rgba(255,255,255,0.10)' : 'var(--hud-violet)'};">
+        <div class="cockpit-card row flex-wrap" style="padding: 18px 20px; gap: 18px; align-items: center; justify-content: space-between; border-color: ${isResolved ? 'var(--line-soft)' : 'rgba(200, 156, 100, 0.24)'};">
             <div class="row flex-1" style="gap: 16px; overflow: hidden; min-width: 0; align-items: center;">
-                <div style="width: 64px; height: 92px; background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; overflow: hidden; flex-shrink: 0; display: flex; justify-content: center; align-items: center;">
+                <div style="width: 60px; height: 84px; background: rgba(255,255,255,0.025); border: 1px solid var(--line-soft); border-radius: 10px; overflow: hidden; flex-shrink: 0; display: flex; justify-content: center; align-items: center;">
                     ${book.coverUrl ? `<img src="${book.coverUrl}" style="width: 100%; height: 100%; object-fit: cover;" alt="Cover">` : `<span class="font-mono text-sm text-muted font-bold">${escapeLibraryHtml(String(book.type || '').toUpperCase())}</span>`}
                 </div>
 
                 <div class="font-mono flex-1" style="min-width: 0;">
                     <div class="axis-chip-row">
-                        <span class="badge ${book.type === 'epub' ? 'badge-accent' : 'badge-cyan'}">${escapeLibraryHtml(String(book.type || '').toUpperCase())}</span>
+                        ${book.coverUrl ? `<span class="badge ${book.type === 'epub' ? 'badge-accent' : 'badge-cyan'}">${escapeLibraryHtml(String(book.type || '').toUpperCase())}</span>` : ''}
                         <span class="badge badge-muted">${escapeLibraryHtml(book.author || 'Unknown')}</span>
                         <span class="badge ${isResolved ? 'badge-muted' : 'badge-optimal'}">${isResolved ? 'DONE' : 'CARRY'}</span>
                     </div>
