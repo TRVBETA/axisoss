@@ -3852,10 +3852,23 @@ input[type="file"]::file-selector-button:hover {
     padding: 10px;
   }
 
-  #module-nutrition .grid-cols-4 {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 10px;
+  .axis-task-title {
+    flex: 0 0 auto;
+    width: 100%;
   }
+}
+
+.nutrition-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.axis-task-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 @media (max-width: 480px) {

@@ -66,7 +66,7 @@ function renderNutritionView() {
                     <div class="font-mono font-bold text-optimal">TODAY SUMMARY</div>
                     <div class="text-sm text-muted">${todayItemCount ? todayItemCount + ' ITEMS TODAY' : 'AWAITING MFP SYNC'}</div>
                 </div>
-                <div class="grid grid-cols-1 md-grid-cols-2" style="gap: 14px;">
+                <div class="nutrition-summary-grid">
                     ${renderNutritionMetricCard('Calories', nutritionState.totals.calories, nutritionState.targets.calories, 'kcal', 'var(--hud-violet)')}
                     ${renderNutritionMetricCard('Protein', nutritionState.totals.protein, nutritionState.targets.protein, 'g', 'var(--hud-optimal)')}
                     ${renderNutritionMetricCard('Carbs', nutritionState.totals.carbs, nutritionState.targets.carbs, 'g', 'var(--hud-cyan)')}

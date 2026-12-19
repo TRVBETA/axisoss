@@ -198,7 +198,7 @@ function renderLibraryView() {
                         </div>
 
                         <label class="font-mono row cursor-pointer" style="font-size: 0.9rem; gap: 10px;">
-                            <input type="checkbox" id="lib-auto-carry" checked style="accent-color: var(--hud-optimal); width: 18px; height: 18px;">
+                            <input type="checkbox" id="lib-auto-carry" checked>
                             Carry forward until finished
                         </label>
 

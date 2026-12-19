@@ -17,7 +17,8 @@ import {
   toggleTodo,
   uncompleteMilestone,
   updateBalance,
-  updateRank
+  updateRank,
+  updateTodo
 } from '../lib/coreDataServer.js';
 import { getDailyTelemetry } from '../lib/dailyServer.js';
 import { fetchFitnessFeed } from '../lib/fitnessServer.js';
@@ -124,6 +125,21 @@ export default async function handler(req, res) {
 
     if (action === 'todo-toggle') {
       const row = await toggleTodo(String(req.body?.id || ''), !!req.body?.isDone);
+      return res.status(200).json({ ok: true, row });
+    }
+
+    if (action === 'todo-update') {
+      const row = await updateTodo(String(req.body?.id || ''), {
+        title: req.body?.title,
+        isDaily: !!req.body?.isDaily,
+        points: req.body?.points,
+        taskKind: req.body?.taskKind,
+        impact: req.body?.impact,
+        resistance: req.body?.resistance,
+        depth: req.body?.depth,
+        doneDefinition: req.body?.doneDefinition,
+        tag: req.body?.tag
+      });
       return res.status(200).json({ ok: true, row });
     }
 

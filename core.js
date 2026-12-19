@@ -352,6 +352,7 @@ function renderMomentumChips() {
 
 function renderTaskCaptureFormHTML() {
   const preview = getTaskDraftPreview();
+  const isEditing = !!coreDataState.editingTodoId;
   return `
         <form onsubmit="handleTodoAdd(event)" class="stack stack-sm">
             <div class="grid grid-cols-1 md-grid-cols-2" style="gap: 12px;">
@@ -394,10 +395,10 @@ function renderTaskCaptureFormHTML() {
                 <label class="badge badge-muted axis-check-pill">
                     <input type="checkbox" ${coreDataState.draftTodoIsDaily ? "checked" : ""} onchange="updateTodoDaily(this.checked)"> Daily
                 </label>
-                <label class="badge badge-accent">Auto ${preview.auto}pt</label>
+                <label class="badge badge-accent">${preview.auto}pt</label>
                 <label class="badge ${preview.mustWin ? "badge-warning" : "badge-muted"}">${preview.mustWin ? "Must-win" : "Normal"}</label>
             </div>
-            <button type="submit" class="tactical-btn tactical-btn-primary w-full" style="justify-content:center;">Commit ${preview.kind === "ritual" ? "ritual" : "task"}</button>
+            <button type="submit" class="tactical-btn tactical-btn-primary w-full" style="justify-content:center;">${isEditing ? "Save changes" : `Commit ${preview.kind === "ritual" ? "ritual" : "task"}`}</button>
         </form>
     `;
 }
@@ -494,7 +495,7 @@ function renderCoreHomeNow() {
                 <div class="stack stack-sm" style="gap: 8px;">
                     <span class="axis-section-overline">Next up</span>
                 </div>
-                ${renderNextUpQueueHTML()}
+                <div id="axis-next-up-wrap">${renderNextUpQueueHTML()}</div>
                 <div class="axis-quiet-note">Top open work tasks, hardest first. Tick one here or in the full list below.</div>
             </div>
 
@@ -511,17 +512,17 @@ function renderCoreHomeNow() {
 
         ${renderRankCardHTML()}
 
-        <section class="axis-tasks-layout">
+        <section id="axis-tasks-section" class="axis-tasks-layout">
             <aside class="cockpit-card stack stack-md axis-task-rail">
                 <div class="axis-panel-head axis-task-rail-head">
                     <span class="axis-section-overline" style="color: var(--hud-violet);">Focus</span>
                 </div>
-                ${renderTaskRailHTML()}
+                <div id="axis-task-rail-body" class="stack" style="gap: 8px;">${renderTaskRailHTML()}</div>
             </aside>
             <div class="cockpit-card stack stack-md axis-tasks-card">
                 <div class="axis-panel-head">
                     <div class="stack stack-sm" style="gap: 4px;">
-                        <span class="axis-section-overline" style="color: var(--hud-violet);">${coreDataState.taskFilterTag === null ? 'All' : coreDataState.taskFilterTag === '' ? 'Inbox' : coreDataState.taskFilterTag.toUpperCase()}</span>
+                        <span id="axis-tasks-heading" class="axis-section-overline" style="color: var(--hud-violet);">${coreDataState.taskFilterTag === null ? 'All' : coreDataState.taskFilterTag === '' ? 'Inbox' : coreDataState.taskFilterTag.toUpperCase()}</span>
                         <div class="axis-card-subtitle">Rituals pinned first, then work.</div>
                     </div>
                     <div class="axis-chip-row">
@@ -540,17 +541,17 @@ function renderCoreHomeNow() {
                 <div class="axis-inline-group" style="gap: 10px;">
                     <div class="axis-inline-group-head">
                         <span class="badge badge-cyan">Rituals</span>
-                        <span class="axis-muted-caption">${todayTelemetry.ritualsDoneV4 || 0}/${todayTelemetry.ritualsTotalV4 || rituals.length}</span>
+                        <span id="axis-rituals-count" class="axis-muted-caption">${todayTelemetry.ritualsDoneV4 || 0}/${todayTelemetry.ritualsTotalV4 || rituals.length}</span>
                     </div>
-                    <div class="axis-task-list" style="gap: 10px;">${renderTodoListHTML(rituals)}</div>
+                    <div id="axis-rituals-list" class="axis-task-list" style="gap: 8px;">${renderTodoListHTML(rituals)}</div>
                 </div>
                 <div class="divider"></div>
                 <div class="axis-inline-group" style="gap: 10px;">
                     <div class="axis-inline-group-head">
                         <span class="badge badge-accent">Tasks</span>
-                        <span class="axis-muted-caption">${filteredTasks.length} open</span>
+                        <span id="axis-work-count" class="axis-muted-caption">${filteredTasks.length} open</span>
                     </div>
-                    <div class="axis-task-list" style="gap: 10px;">${renderTodoListHTML(filteredTasks)}</div>
+                    <div id="axis-work-list" class="axis-task-list" style="gap: 8px;">${renderTodoListHTML(filteredTasks)}</div>
                 </div>
             </div>
         </section>
@@ -1024,18 +1025,18 @@ function renderClipboardModalHTML() {
 
 function renderTaskCaptureModalHTML() {
   if (!coreDataState.taskModalOpen) return "";
+  const isEditing = !!coreDataState.editingTodoId;
   return `
         <div id="axis-task-modal" class="axis-modal-shell" onclick="axisModals.backdropClose(event, 'task')">
             <div id="axis-task-panel" class="cockpit-card axis-modal-panel axis-modal-panel-task">
                 <div class="axis-panel-head">
-                    <div class="stack stack-sm" style="gap: 6px;">
-                        <span class="axis-section-overline">Capture</span>
-                        <div style="font-size: 1.1rem; font-weight: 650; letter-spacing: -0.02em;">Commit the work clearly.</div>
+                    <div class="stack stack-sm" style="gap: 4px;">
+                        <span class="axis-section-overline">${isEditing ? "Edit" : "Capture"}</span>
+                        <div class="axis-card-subtitle">${isEditing ? "Update task details." : "Commit the work clearly."}</div>
                     </div>
-                    <button type="button" class="tactical-btn" onclick="closeTaskModal()">Close</button>
+                    <button type="button" class="tactical-btn tactical-btn-sm" onclick="closeTaskModal()">Close</button>
                 </div>
                 <div class="axis-modal-body">
-                    <div class="axis-quiet-note" style="margin-bottom: 14px;">Commit the work clearly. Tasks are added with full points any time of day.</div>
                     ${renderTaskCaptureFormHTML()}
                 </div>
             </div>
@@ -1082,48 +1083,41 @@ function renderTodoListHTML(items = coreDataState.todos) {
     return `<div class="axis-quiet-note">Nothing here yet.</div>`;
   }
   return items
-    .slice(0, 24)
+    .slice(0, 100)
     .map((todo) => {
       const momentumEntry = getTaskMomentumEntry(todo);
       const streakDays = Number(momentumEntry?.currentStreak || 0);
       const streakTier = getMomentumTierClass(
         momentumEntry?.tier?.key || "none",
       );
+      const pts = Number(todo.points || todo.points_auto || 0);
       const streakBadge =
         streakDays > 0
-          ? `<span class="badge badge-cyan axis-streak-badge axis-streak-${streakTier}">${escapeHtml(momentumEntry?.tier?.label || "STREAK")} • ${streakDays}d</span>`
+          ? `<span class="badge badge-cyan">${streakDays}d</span>`
           : "";
       return `
-        <div class="list-item axis-task-row" style="opacity: ${todo.pending ? "0.72" : "1"};">
-            <button type="button" aria-label="toggle task" class="axis-check-btn axis-check-streak-${streakTier}" onclick="toggleTodoItem('${todo.id}', ${!todo.is_done})" style="border-color: ${todo.is_done ? "rgba(247,244,238,0.22)" : "rgba(255,255,255,0.12)"}; background: ${todo.is_done ? "rgba(247,244,238,0.12)" : "transparent"};">
+        <div class="list-item axis-task-row" style="opacity: ${todo.pending ? "0.68" : "1"};">
+            <button type="button" aria-label="toggle task" class="axis-check-btn axis-check-streak-${streakTier}" onclick="toggleTodoItem('${todo.id}', ${!todo.is_done})" style="border-color: ${todo.is_done ? "rgba(247,244,238,0.28)" : "rgba(255,255,255,0.16)"}; background: ${todo.is_done ? "rgba(247,244,238,0.14)" : "transparent"};">
                 <span class="axis-check-dot" style="background: ${todo.is_done ? "var(--text-main)" : "transparent"};"></span>
             </button>
             <div class="flex-1" style="min-width: 0;">
                 <div class="axis-task-topline">
                     <div class="axis-task-title" style="color: ${todo.is_done ? "var(--text-muted)" : "var(--text-main)"}; text-decoration: ${todo.is_done ? "line-through" : "none"};">${escapeHtml(todo.title)}</div>
                     <div class="axis-chip-row">
+                        ${todo.tag ? `<span class="badge badge-accent">${axisTaskTagLabel(todo.tag)}</span>` : ""}
+                        ${pts > 0 ? `<span class="badge badge-muted">${pts}pt</span>` : ""}
+                        ${todo.must_win ? `<span class="badge badge-warning">Must-win</span>` : ""}
+                        ${todo.is_daily ? `<span class="badge badge-cyan" title="Resets open every day">Daily ↻</span>` : ""}
                         ${streakBadge}
-                        <span class="badge badge-muted">${todo.is_done ? "Done" : "Committed"}</span>
+                        ${todo.pending ? `<span class="badge badge-muted">Syncing</span>` : ""}
                     </div>
                 </div>
-                <div class="axis-chip-row" style="margin-top: 8px;">
-                    ${todo.task_kind === "ritual" ? '<span class="badge badge-cyan">Ritual</span>' : ""}
-                    ${todo.is_daily ? `<span class="badge badge-cyan" title="Resets open every day">Daily ↻</span>` : ""}
-                    <span class="badge badge-muted">Auto ${Number(todo.points_auto || todo.points || 0)}pt</span>
-                    <span class="badge badge-muted">Use ${Number(todo.points || 0)}pt</span>
-                    ${todo.must_win ? `<span class="badge badge-warning">Must-win</span>` : ""}
-                    ${todo.tag ? `<span class="badge badge-accent">${axisTaskTagLabel(todo.tag)}</span>` : ""}
-                    ${todo.depth ? `<span class="badge badge-muted">Deep</span>` : ""}
-                    ${todo.pending ? `<span class="badge badge-muted">Syncing</span>` : ""}
-                </div>
                 ${todo.done_definition ? `<div class="axis-task-detail">Done = ${escapeHtml(todo.done_definition)}</div>` : ""}
-                ${
-                  todo.task_kind === "ritual"
-                    ? `<div class="axis-task-detail">Ritual streak ${momentumEntry?.currentStreak || 0}d • longest ${momentumEntry?.longestStreak || 0}d</div>`
-                    : `<div class="axis-task-detail">Impact ${todo.impact || 1} • Resistance ${todo.resistance || 1}${momentumEntry ? ` • streak ${momentumEntry.currentStreak}d / longest ${momentumEntry.longestStreak}d` : ""}</div>`
-                }
             </div>
-            <button type="button" class="tactical-btn" style="padding: 4px 8px; font-size: 0.62rem; flex-shrink: 0;" onclick="deleteTodoItem('${todo.id}')">Del</button>
+            <div class="axis-task-actions">
+                <button type="button" class="tactical-btn tactical-btn-sm" onclick="openEditTaskModal('${todo.id}')">Edit</button>
+                <button type="button" class="tactical-btn tactical-btn-sm" onclick="deleteTodoItem('${todo.id}')">Del</button>
+            </div>
         </div>
     `;
     })
@@ -1722,11 +1716,83 @@ async function handleTodoAdd(e) {
     typeof supabaseClient === "undefined" ||
     supabaseClient.mode !== "online"
   ) {
-    console.warn("Task add needs server connection online.");
+    console.warn("Task save needs server connection online.");
     return;
   }
 
   const preview = getTaskDraftPreview();
+  const editId = coreDataState.editingTodoId || null;
+
+  if (editId) {
+    const previousTodos = coreDataState.todos.map((t) => ({ ...t }));
+    const updatedFields = {
+      title,
+      is_daily: !!coreDataState.draftTodoIsDaily,
+      task_kind: coreDataState.draftTaskKind,
+      impact: Number(coreDataState.draftTaskImpact || 1),
+      resistance: Number(coreDataState.draftTaskResistance || 1),
+      depth: Number(coreDataState.draftTaskDepth || 0),
+      points_auto: preview.auto,
+      points: preview.effective,
+      must_win: preview.mustWin,
+      tag: coreDataState.draftTaskTag || null,
+      done_definition: String(coreDataState.draftTaskDoneDefinition || "").trim(),
+      pending: true,
+    };
+
+    coreDataState.todos = coreDataState.todos.map((t) =>
+      t.id === editId ? { ...t, ...updatedFields } : t,
+    );
+    coreDataState.editingTodoId = null;
+    coreDataState.taskModalOpen = false;
+    coreDataState.isEditing = false;
+    window.axisPendingCoreMutation = true;
+    persistCoreDataSnapshot();
+    setCoreSyncVisual("busy");
+    if (window.axisModals) window.axisModals.close({ restoreFocus: true });
+    renderTasksSectionOnly();
+
+    try {
+      const resp = await fetch("/api/coredata", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "todo-update",
+          id: editId,
+          title: updatedFields.title,
+          isDaily: updatedFields.is_daily,
+          points: updatedFields.points,
+          taskKind: updatedFields.task_kind,
+          impact: updatedFields.impact,
+          resistance: updatedFields.resistance,
+          depth: updatedFields.depth,
+          doneDefinition: updatedFields.done_definition,
+          tag: updatedFields.tag,
+        }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok)
+        throw new Error(data.error || `HTTP ${resp.status}`);
+      coreDataState.todos = coreDataState.todos.map((t) =>
+        t.id === editId ? { ...t, ...(data.row || {}), pending: false } : t,
+      );
+      persistCoreDataSnapshot();
+      await loadDailyFromServer({ silent: true });
+      setCoreSyncVisual("quiet");
+      renderTasksSectionOnly();
+    } catch (err) {
+      coreDataState.todos = previousTodos;
+      persistCoreDataSnapshot();
+      setCoreSyncVisual("warn", "Task update failed");
+      renderTasksSectionOnly();
+      console.warn(`Todo update failed: ${err.message}`);
+    } finally {
+      window.axisPendingCoreMutation = false;
+    }
+    return;
+  }
+
   const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const optimisticRow = {
     id: tempId,
@@ -1762,7 +1828,7 @@ async function handleTodoAdd(e) {
   window.axisPendingCoreMutation = true;
   persistCoreDataSnapshot();
   setCoreSyncVisual("busy");
-  renderCoreHome();
+  renderTasksSectionOnly();
 
   try {
     const resp = await fetch("/api/coredata", {
@@ -1794,7 +1860,7 @@ async function handleTodoAdd(e) {
     await loadDailyFromServer({ silent: true });
     setCoreSyncVisual("quiet");
     if (window.axisModals) window.axisModals.close({ restoreFocus: true });
-    renderCoreHome();
+    renderTasksSectionOnly();
   } catch (e) {
     coreDataState.todos = coreDataState.todos.filter(
       (todo) => todo.id !== tempId,
@@ -1802,7 +1868,7 @@ async function handleTodoAdd(e) {
     coreDataState.draftTodo = title;
     persistCoreDataSnapshot();
     setCoreSyncVisual("warn", "Task sync failed");
-    renderCoreHome();
+    renderTasksSectionOnly();
     console.warn(`Todo add failed: ${e.message}`);
   } finally {
     window.axisPendingCoreMutation = false;
@@ -1866,7 +1932,7 @@ async function handleQuickTodoAdd(e) {
   window.axisPendingCoreMutation = true;
   persistCoreDataSnapshot();
   setCoreSyncVisual("busy");
-  renderCoreHome();
+  renderTasksSectionOnly();
 
   try {
     const resp = await fetch("/api/coredata", {
@@ -1936,7 +2002,7 @@ async function toggleTodoItem(id, isDone) {
   window.axisPendingCoreMutation = true;
   persistCoreDataSnapshot();
   setCoreSyncVisual("busy");
-  renderCoreHome();
+  renderTasksSectionOnly();
 
   try {
     const resp = await fetch("/api/coredata", {
@@ -1983,7 +2049,7 @@ async function deleteTodoItem(id) {
   window.axisPendingCoreMutation = true;
   persistCoreDataSnapshot();
   setCoreSyncVisual("busy");
-  renderCoreHome();
+  renderTasksSectionOnly();
 
   try {
     const resp = await fetch("/api/coredata", {
@@ -2025,7 +2091,7 @@ async function clearDoneTodos() {
   window.axisPendingCoreMutation = true;
   persistCoreDataSnapshot();
   setCoreSyncVisual("busy");
-  renderCoreHome();
+  renderTasksSectionOnly();
 
   try {
     const resp = await fetch("/api/coredata", {
@@ -2144,11 +2210,60 @@ function updateMarkerDraft(field, value) {
   if (field === "note") coreDataState.draftMarkerNote = String(value || "");
 }
 
+function renderTasksSectionOnly() {
+  const railEl = document.getElementById("axis-task-rail-body");
+  const ritualsEl = document.getElementById("axis-rituals-list");
+  const workEl = document.getElementById("axis-work-list");
+  if (!railEl || !ritualsEl || !workEl) {
+    renderCoreHome();
+    return;
+  }
+  const rituals = (coreDataState.todos || []).filter(
+    (todo) => todo.task_kind === "ritual",
+  );
+  const workTasks = (coreDataState.todos || []).filter(
+    (todo) => todo.task_kind !== "ritual",
+  );
+  const filteredTasks = workTasks.filter((t) => {
+    const tag = String(t.tag || "");
+    if (coreDataState.taskFilterTag === null) return true;
+    if (coreDataState.taskFilterTag === "") return tag === "";
+    return tag === coreDataState.taskFilterTag;
+  });
+
+  railEl.innerHTML = renderTaskRailHTML();
+  ritualsEl.innerHTML = renderTodoListHTML(rituals);
+  workEl.innerHTML = renderTodoListHTML(filteredTasks);
+
+  const headingEl = document.getElementById("axis-tasks-heading");
+  if (headingEl) {
+    headingEl.textContent =
+      coreDataState.taskFilterTag === null
+        ? "All"
+        : coreDataState.taskFilterTag === ""
+          ? "Inbox"
+          : coreDataState.taskFilterTag.toUpperCase();
+  }
+  const ritualsCountEl = document.getElementById("axis-rituals-count");
+  if (ritualsCountEl) {
+    const doneCount = rituals.filter((r) => r.is_done).length;
+    ritualsCountEl.textContent = `${doneCount}/${rituals.length}`;
+  }
+  const workCountEl = document.getElementById("axis-work-count");
+  if (workCountEl) {
+    workCountEl.textContent = `${filteredTasks.length} open`;
+  }
+  const nextUpEl = document.getElementById("axis-next-up-wrap");
+  if (nextUpEl) {
+    nextUpEl.innerHTML = renderNextUpQueueHTML();
+  }
+}
+
 function setTaskFilter(tag) {
   if (tag === 'null') tag = null;
   coreDataState.taskFilterTag = tag;
   localStorage.setItem('axis_task_filter', JSON.stringify(tag));
-  renderCoreHome();
+  renderTasksSectionOnly();
 }
 
 function openTaskModal() {
@@ -2156,6 +2271,7 @@ function openTaskModal() {
     clipboardState.modalOpen = false;
     clipboardState.isEditing = false;
   }
+  coreDataState.editingTodoId = null;
   coreDataState.taskModalOpen = true;
   coreDataState.isEditing = true;
   if (window.axisModals) {
@@ -2172,7 +2288,40 @@ function openTaskModal() {
   }
 }
 
+function openEditTaskModal(id) {
+  const todo = (coreDataState.todos || []).find((t) => String(t.id) === String(id));
+  if (!todo) return;
+  if (clipboardState.modalOpen) {
+    clipboardState.modalOpen = false;
+    clipboardState.isEditing = false;
+  }
+  coreDataState.editingTodoId = todo.id;
+  coreDataState.draftTodo = todo.title || "";
+  coreDataState.draftTodoIsDaily = !!todo.is_daily;
+  coreDataState.draftTaskKind = todo.task_kind === "ritual" ? "ritual" : "task";
+  coreDataState.draftTaskImpact = Number(todo.impact || 1);
+  coreDataState.draftTaskResistance = Number(todo.resistance || 1);
+  coreDataState.draftTaskDepth = Number(todo.depth || 0);
+  coreDataState.draftTaskTag = todo.tag || "";
+  coreDataState.draftTaskDoneDefinition = todo.done_definition || "";
+  coreDataState.taskModalOpen = true;
+  coreDataState.isEditing = true;
+  if (window.axisModals) {
+    window.axisModals.open({
+      modalId: 'task',
+      triggerEl: document.activeElement,
+      html: renderTaskCaptureModalHTML(),
+      focusSelector: '#axis-todo-input'
+    });
+  } else {
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+    renderCoreHome();
+  }
+}
+
 function closeTaskModal() {
+  coreDataState.editingTodoId = null;
   coreDataState.taskModalOpen = false;
   coreDataState.isEditing = false;
   if (window.axisModals) {
