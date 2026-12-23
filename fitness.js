@@ -5,24 +5,23 @@
    ------------------------------------------ */
 
 const OBSIDIAN_SPLITS = {
-    'Upper A': [
-        'Incline Smith Bench', 'Wide-Grip Lat Pulldown', 'Cable Lateral Raises',
-        'Machine Shoulder Press', 'Seated Wide-Grip Row', 'Reverse Pec Deck',
-        'Cable Shrugs', 'Bayesian Cable Curl', 'Overhead Cable Extensions',
-        'Wrist Flexion', 'Wrist Extension'
+    'Sun — Upper Push': [
+        'Incline Smith Bench', 'Machine Chest Fly', 'Machine Shoulder Press',
+        'Cable Lateral Raises', 'Single-Arm Cable Pushdown', 'Overhead Cable Extensions',
+        'Cable Shrugs', 'Wrist Flexion', 'Wrist Extension'
     ],
-    'Lower': [
-        'Back Squat', 'Hack Squat', 'Leg Curl', '45-Degree Back Extension',
-        'Leg Extension', 'Calf Raises', 'Cable Lateral Raises', 'Cable Shrugs'
+    'Mon — Lower + Hinge': [
+        'Leg Press', '45-Degree Back Extension', 'Leg Curl',
+        'Leg Extension', 'Leg Adductor', 'Standing Calf Raise'
     ],
-    'Upper B': [
-        'Machine Chest Press', 'Shoulder-Width Lat Pulldown', 'Cable Lateral Raises',
-        'Machine Chest Fly', 'Single-Arm Cable Row', 'Reverse Pec Deck',
-        'Cable Shrugs', 'Hammer Curls', 'Single-Arm Cable Pushdown',
-        'Wrist Flexion', 'Wrist Extension'
+    'Tue — Upper Pull': [
+        'Wide-Grip Lat Pulldown', 'Seated Wide-Grip Row', 'Shoulder Extension (1-Arm)',
+        'Cable Lateral Raises', 'Cable Shrugs', 'Bayesian Cable Curl',
+        'Hammer Curls', 'Wrist Flexion', 'Wrist Extension'
     ],
-    'Lower B': [
-        'Leg Press', 'Seated Leg Curl', 'Calf Raises', 'Cable Lateral Raises'
+    'Wed — Bonus (Optional)': [
+        'Machine Chest Press', 'Shoulder Extension (1-Arm)', 'Leg Press',
+        'Leg Curl', 'Cable Shrugs'
     ]
 };
 

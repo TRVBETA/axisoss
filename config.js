@@ -135,8 +135,8 @@ function renderConfigView() {
                     <div class="font-mono text-sm text-muted config-info-wrap">
                         /dashboard → today's score + open tasks, one-tap done<br>
                         /ritual <text> → add a daily ritual<br>
-                        /log → workout (split day auto-advances)<br>
-                        /split → rotation + exercises · /splitday → set today<br>
+                        /log → today's fixed split (Sun/Mon/Tue + optional Wed)<br>
+                        /split → full split spec & rules · /splitday → pick any day<br>
                         Voice note → transcribed, then routed the same way
                     </div>
                     <button type="button" onclick="probeTelegramCaptureBridge()" class="tactical-btn w-full text-center">CHECK TELEGRAM BRIDGE</button>

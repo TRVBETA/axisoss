@@ -8,7 +8,7 @@ import { isAuthenticatedRequest } from '../lib/axisAuth.js';
 import { fetchCoreData, toggleTodo, createTodo } from '../lib/coreDataServer.js';
 import { getDailyTelemetry } from '../lib/dailyServer.js';
 import { gradeDay } from '../lib/axisScoreV4.js';
-import { parseWorkoutText, writeWorkoutSession, inferSplitName, getMovementPatternForExercise, SPLIT_MAP, ARNOLD_SPLIT_ORDER, getSplitDayState, setSplitDayState, advanceArnoldSplit, undoLatestWorkoutSession } from '../lib/fitnessServer.js';
+import { parseWorkoutText, writeWorkoutSession, inferSplitName, getMovementPatternForExercise, SPLIT_MAP, SPLIT_SPEC, SPLIT_RULES, FIXED_SPLIT_ORDER, getScheduledSplitForDate, getNextScheduledSplitForDate, getSplitDayState, setSplitDayState, undoLatestWorkoutSession } from '../lib/fitnessServer.js';
 import { groqParseWorkout, hasGroqParser, shouldAttemptGroqFallback } from '../lib/groqWorkoutParser.js';
 import { geminiParseWorkout, hasGeminiParser } from '../lib/geminiWorkoutParser.js';
 const TELEGRAM_VOICE_MODEL = process.env.GROQ_TRANSCRIBE_MODEL || 'whisper-large-v3-turbo';
@@ -169,13 +169,9 @@ export default async function handler(req, res) {
         }
 
         if (lowered === '/log' || lowered === '/workout') {
-            const splitDay = await getSplitDayState();
-            if (!splitDay) {
-                await safeTelegramReply(chatId, buildSplitDayAskMessage(true), { replyMarkup: buildSplitDayPickInline() });
-                return res.status(200).json({ status: 'SPLIT_DAY_ASKED' });
-            }
-            await safeTelegramReply(chatId, buildWorkoutPromptMessage(splitDay), { replyMarkup: buildWorkoutInline() });
-            return res.status(200).json({ status: 'WORKOUT_PROMPT_SENT' });
+            const splitDay = getScheduledSplitForDate();
+            await safeTelegramReply(chatId, buildWorkoutPromptMessage(splitDay), { replyMarkup: splitDay ? buildWorkoutInline() : buildSplitDayPickInline() });
+            return res.status(200).json({ status: 'WORKOUT_PROMPT_SENT', splitDay: splitDay || 'REST' });
         }
 
         if (lowered === '/splitday') {
@@ -306,16 +302,12 @@ export default async function handler(req, res) {
             const splitName = inferSplitName(exercises);
             const result = await writeWorkoutSession({ splitName, exercises, loggedAt: backdate.loggedAt });
             const mainHits = exercises.filter(ex => getMovementPatternForExercise(ex.exercise)).length;
-            // v64: Arnold rotation advances off the split that was actually
-            // trained. Rest days never burn a split day.
-            let rotation = null;
-            if (ARNOLD_SPLIT_ORDER.includes(splitName)) {
-                rotation = await advanceArnoldSplit(splitName).catch(() => null);
-            }
-            await safeTelegramReply(chatId, buildWorkoutConfirmationMessage(result, exercises, mainHits, usedGroq, usedGemini, extraction.source, backdate.backdated, backdate.loggedAt, rotation), {
+            // Fixed Sun/Mon/Tue (+ optional Wed) schedule — never shifts on log.
+            const nextScheduled = getNextScheduledSplitForDate();
+            await safeTelegramReply(chatId, buildWorkoutConfirmationMessage(result, exercises, mainHits, usedGroq, usedGemini, extraction.source, backdate.backdated, backdate.loggedAt, nextScheduled), {
                 replyMarkup: buildMainMenuInline()
             });
-            return res.status(200).json({ status: 'FITNESS_SYNCED', backdated: backdate.backdated, rotationNext: rotation?.next || null });
+            return res.status(200).json({ status: 'FITNESS_SYNCED', backdated: backdate.backdated, nextScheduled });
         }
 
         const taskResult = await matchTodoCandidatesFromText(payloadText, extraction.source);
@@ -372,13 +364,8 @@ async function handleTelegramCallback(callback) {
     }
 
     if (data === 'menu:workout') {
-        const splitDay = await getSplitDayState();
-        if (!splitDay) {
-            await safeEditTelegramMessage(chatId, messageId, buildSplitDayAskMessage(true), { replyMarkup: buildSplitDayPickInline() });
-            await safeAnswerCallback(callback.id);
-            return;
-        }
-        await safeEditTelegramMessage(chatId, messageId, buildWorkoutPromptMessage(splitDay), { replyMarkup: buildWorkoutInline() });
+        const splitDay = getScheduledSplitForDate();
+        await safeEditTelegramMessage(chatId, messageId, buildWorkoutPromptMessage(splitDay), { replyMarkup: splitDay ? buildWorkoutInline() : buildSplitDayPickInline() });
         await safeAnswerCallback(callback.id);
         return;
     }
@@ -391,13 +378,12 @@ async function handleTelegramCallback(callback) {
 
     if (data.startsWith('splitday:set:')) {
         const day = decodeURIComponent(data.slice('splitday:set:'.length));
-        if (!ARNOLD_SPLIT_ORDER.includes(day)) {
+        if (!FIXED_SPLIT_ORDER.includes(day)) {
             await safeAnswerCallback(callback.id, 'Unknown split day');
             return;
         }
-        await setSplitDayState(day);
         await safeEditTelegramMessage(chatId, messageId, buildSplitDayLockedMessage(day), { replyMarkup: buildWorkoutInline() });
-        await safeAnswerCallback(callback.id, `Today: ${day}`);
+        await safeAnswerCallback(callback.id, day);
         return;
     }
 
@@ -783,61 +769,87 @@ function buildHelpMessage() {
         'Tap a button below or send text / voice.',
         '',
         '📊 /dashboard → today\'s score + open tasks, one-tap done',
-        '/log → workout (split day auto-advances)',
+        '/log → today\'s fixed split (Sun/Mon/Tue + optional Wed)',
         '/undo → delete the most recent workout session',
-        '/split → rotation + exercises · /splitday → set today',
+        '/split → full Sun/Mon/Tue/Wed spec & rules · /splitday → pick any day',
         '/ritual <text> → add a daily ritual',
         '/task <text> [#tag] [+N] → add a task with the same scoring as the site',
         '/done → tasks',
-        'food → log in MyFitnessPal (syncs here)'
+        'food → log in MyFitnessPal (syncs automatically)'
+    ].join('\n');
+}
+
+function formatSplitExerciseLine(ex, idx) {
+    const parts = [`${idx + 1}. ${ex.name} | ${ex.sets} | ${ex.start}`];
+    if (ex.note) parts.push(`— ${ex.note}`);
+    return parts.join(' ');
+}
+
+function formatFullSplitDay(dayKey) {
+    const spec = SPLIT_SPEC[dayKey];
+    if (!spec) return dayKey;
+    return [
+        spec.title,
+        '',
+        ...spec.exercises.map(formatSplitExerciseLine)
     ].join('\n');
 }
 
 function buildWorkoutPromptMessage(splitDay = null) {
-    const header = ['WORKOUT', ''];
-    if (splitDay && ARNOLD_SPLIT_ORDER.includes(splitDay)) {
+    const header = ['WORKOUT // FIXED SCHEDULE', ''];
+    if (splitDay && SPLIT_SPEC[splitDay]) {
+        header.push(formatFullSplitDay(splitDay), '');
+    } else {
+        const next = getNextScheduledSplitForDate();
         header.push(
-            `TODAY'S SPLIT: ${splitDay.toUpperCase()}`,
-            ...SPLIT_MAP[splitDay].map(ex => `• ${ex}`),
+            `TODAY: REST DAY (Thu–Sat)`,
+            `NEXT SCHEDULED: ${next.toUpperCase()}`,
+            '',
+            'Training off-day? Pick a session below or send sets directly.',
             ''
         );
     }
     return [
         ...header,
         'Send lines like:',
-        'Incline Bench 80x8 75x7',
-        'Shoulder Press 3x8@50 warmup',
-        'Wide Lat Pulldown 90x10x3'
+        'Incline Smith Press 20x8 20x7 15x10',
+        'Cable Lateral Raise 12.5x12 10x14',
+        'Leg Press 60x10 60x10 60x9'
     ].join('\n');
 }
 
-function buildSplitDayAskMessage(firstRun = true) {
+function buildSplitDayAskMessage() {
+    const today = getScheduledSplitForDate();
     return [
-        firstRun ? 'ARNOLD ROTATION // FIRST RUN SETUP' : 'ARNOLD ROTATION // SET TODAY',
+        'FIXED SPLIT // SUN · MON · TUE (+ OPTIONAL WED)',
         '',
-        'Locked order:',
-        ...ARNOLD_SPLIT_ORDER.map((d, i) => `${i + 1}) ${d.toUpperCase()}`),
+        `TODAY: ${today ? today.toUpperCase() : 'REST DAY (Thu–Sat)'}`,
+        'Missing a day never shifts the schedule.',
         '',
-        'Which day are you on?',
-        '(asked once — it auto-advances after every logged session; /splitday changes it anytime)'
+        'Tap a day to view its full prescription:'
     ].join('\n');
 }
 
 function buildSplitDayPickInline() {
     return buildInlineKeyboard([
-        ARNOLD_SPLIT_ORDER.map(d => ({ text: d.toUpperCase(), callback_data: `splitday:set:${encodeURIComponent(d)}` })),
+        [
+            { text: 'Sun · Push', callback_data: `splitday:set:${encodeURIComponent('Sun — Upper Push')}` },
+            { text: 'Mon · Lower', callback_data: `splitday:set:${encodeURIComponent('Mon — Lower + Hinge')}` }
+        ],
+        [
+            { text: 'Tue · Pull', callback_data: `splitday:set:${encodeURIComponent('Tue — Upper Pull')}` },
+            { text: 'Wed · Bonus', callback_data: `splitday:set:${encodeURIComponent('Wed — Bonus (Optional)')}` }
+        ],
         [{ text: 'Main menu', callback_data: 'menu:help' }]
     ]);
 }
 
 function buildSplitDayLockedMessage(day) {
     return [
-        `ROTATION LOCKED // TODAY: ${day.toUpperCase()}`,
+        formatFullSplitDay(day),
         '',
-        ...SPLIT_MAP[day].map(ex => `• ${ex}`),
-        '',
-        'Send the session as text/voice lines (e.g. "Machine Shoulder Press 60x8 55x8").',
-        'After you log it, tomorrow flips automatically.'
+        'Send the session as text/voice lines (e.g. "Incline Smith Press 20x8 20x7").',
+        'Fixed schedule: logging never shifts Sun/Mon/Tue.'
     ].join('\n');
 }
 
@@ -874,36 +886,47 @@ function buildRitualCreatedMessage(row) {
 }
 
 function buildSplitStatusHeader(splitDay) {
-    if (!splitDay || !ARNOLD_SPLIT_ORDER.includes(splitDay)) return [];
-    const next = ARNOLD_SPLIT_ORDER[(ARNOLD_SPLIT_ORDER.indexOf(splitDay) + 1) % ARNOLD_SPLIT_ORDER.length];
-    return [`ROTATION // TODAY: ${splitDay.toUpperCase()} · NEXT: ${next.toUpperCase()}`, ''];
+    const next = getNextScheduledSplitForDate();
+    return [
+        `FIXED SPLIT // TODAY: ${splitDay ? splitDay.toUpperCase() : 'REST DAY'} · NEXT: ${next.toUpperCase()}`,
+        'Sun Push · Mon Lower · Tue Pull · Wed Bonus (optional)',
+        ''
+    ];
 }
 
 function buildSplitMessage(rawText, splitDay = null) {
     const lowered = String(rawText || '').toLowerCase().trim();
 
+    if (lowered.includes('rule') || lowered.includes('effort') || lowered.includes('progression')) {
+        return ['EFFORT & PROGRESSION RULES', '', ...SPLIT_RULES].join('\n');
+    }
     if (lowered === '/split' || lowered === '/split all') {
         const header = buildSplitStatusHeader(splitDay);
-        return [...header, Object.entries(SPLIT_MAP).map(([split, exercises]) => {
-            return [`${split.toUpperCase()}`, ...exercises.map(ex => `• ${ex}`)].join('\n');
-        }).join('\n\n')].join('\n');
+        const body = FIXED_SPLIT_ORDER.map(dayKey => {
+            const spec = SPLIT_SPEC[dayKey];
+            return [
+                spec.title,
+                ...spec.exercises.map(ex => `• ${ex.name} (${ex.sets}, ${ex.start})`)
+            ].join('\n');
+        }).join('\n\n');
+        return [...header, body].join('\n');
     }
-    if (lowered.includes('upper a') || lowered.includes('uppera') || lowered.includes('1')) {
-        return ['UPPER A', ...SPLIT_MAP['Upper A'].map(ex => `• ${ex}`)].join('\n');
+    if (lowered.includes('sun') || lowered.includes('push') || lowered.includes('upper a') || lowered.includes('1')) {
+        return formatFullSplitDay('Sun — Upper Push');
     }
-    if (lowered.includes('upper b') || lowered.includes('upperb') || lowered.includes('3')) {
-        return ['UPPER B', ...SPLIT_MAP['Upper B'].map(ex => `• ${ex}`)].join('\n');
+    if (lowered.includes('mon') || lowered.includes('lower') || lowered.includes('leg') || lowered.includes('hinge') || lowered.includes('2')) {
+        return formatFullSplitDay('Mon — Lower + Hinge');
     }
-    if (lowered.includes('lower b') || lowered.includes('lowerb')) {
-        return ['LOWER B (OPTIONAL)', ...SPLIT_MAP['Lower B'].map(ex => `• ${ex}`)].join('\n');
+    if (lowered.includes('tue') || lowered.includes('pull') || lowered.includes('upper b') || lowered.includes('3')) {
+        return formatFullSplitDay('Tue — Upper Pull');
     }
-    if (lowered.includes('lower') || lowered.includes('leg') || lowered.includes('2')) {
-        return ['LOWER', ...SPLIT_MAP['Lower'].map(ex => `• ${ex}`)].join('\n');
+    if (lowered.includes('wed') || lowered.includes('bonus') || lowered.includes('opt') || lowered.includes('4')) {
+        return formatFullSplitDay('Wed — Bonus (Optional)');
     }
-    return ['/split', '/split upper a', '/split lower', '/split upper b', '/split lower b'].join('\n');
+    return ['/split', '/split sun', '/split mon', '/split tue', '/split wed', '/split rules'].join('\n');
 }
 
-function buildWorkoutConfirmationMessage(result, exercises, mainHits, usedGroq = false, usedGemini = false, source = 'text', backdated = false, loggedAt = null, rotationNext = null) {
+function buildWorkoutConfirmationMessage(result, exercises, mainHits, usedGroq = false, usedGemini = false, source = 'text', backdated = false, loggedAt = null, nextScheduled = null) {
     return [
         `⚡ FITNESS // ${source.toUpperCase()}`,
         '',
@@ -913,13 +936,8 @@ function buildWorkoutConfirmationMessage(result, exercises, mainHits, usedGroq =
         `PARSER: ${usedGroq ? 'GROQ' : usedGemini ? 'GEMINI' : 'LOCAL'}`,
         ...(backdated ? [`LOGGED: BACKDATED${loggedAt ? ' (' + String(loggedAt).slice(0, 10) + ')' : ''}`] : []),
         '',
-        ...exercises.slice(0, 6).map(ex => `• ${ex.exercise}: ${ex.sets.map(s => `${s.reps}x${s.weight}kg`).join(', ')}`),
-        ...(rotationNext && ARNOLD_SPLIT_ORDER.includes(rotationNext.next) ? [
-            '',
-            ...(rotationNext.previous ? [] : ['ROTATION LOCKED FROM THIS SESSION']),
-            `NEXT SPLIT: ${rotationNext.next.toUpperCase()}`,
-            ...SPLIT_MAP[rotationNext.next].map(ex => `• ${ex}`)
-        ] : [])
+        ...exercises.slice(0, 8).map(ex => `• ${ex.exercise}: ${ex.sets.map(s => `${s.reps}x${s.weight}kg`).join(', ')}`),
+        ...(nextScheduled ? ['', `NEXT SCHEDULED: ${nextScheduled.toUpperCase()} (fixed schedule)`] : [])
     ].join('\n');
 }
 
@@ -1012,15 +1030,17 @@ function buildTaskInline() {
 function buildSplitInline() {
     return buildInlineKeyboard([
         [
-            { text: 'Upper A', callback_data: 'split:uppera' },
-            { text: 'Lower', callback_data: 'split:lower' }
+            { text: 'Sun · Push', callback_data: 'split:sun' },
+            { text: 'Mon · Lower', callback_data: 'split:mon' }
         ],
         [
-            { text: 'Upper B', callback_data: 'split:upperb' },
-            { text: 'Lower B (opt)', callback_data: 'split:lowerb' }
+            { text: 'Tue · Pull', callback_data: 'split:tue' },
+            { text: 'Wed · Bonus', callback_data: 'split:wed' }
         ],
-        [{ text: 'All', callback_data: 'split:all' }],
-        [{ text: '⟳ Change today', callback_data: 'menu:splitday' }],
+        [
+            { text: 'Rules', callback_data: 'split:rules' },
+            { text: 'All', callback_data: 'split:all' }
+        ],
         [{ text: 'Main menu', callback_data: 'menu:help' }]
     ]);
 }

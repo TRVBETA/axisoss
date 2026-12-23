@@ -1,5 +1,5 @@
-// AXIS // v64 Arnold rotation: bot asks the day once, then auto-advances
-// after every logged session. State = commander_profile.split_day.
+// AXIS // Fixed weekday split spec: Sun / Mon / Tue (+ optional Wed).
+// Missing a day never shifts the schedule; logging never auto-rotates.
 import assert from 'node:assert/strict';
 
 process.env.TELEGRAM_BOT_TOKEN = 'test-token';
@@ -8,15 +8,12 @@ process.env.SUPABASE_URL = 'https://mock.supabase.co';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-key';
 delete process.env.GROQ_API_KEY;
 
-const calls = [];
 const sentMessages = [];
 const editedMessages = [];
-const profileRow = { id: 'axis_actual', split_day: null };
 
 global.fetch = async (url, options = {}) => {
   const u = String(url);
   const method = String(options.method || 'GET').toUpperCase();
-  calls.push({ url: u, method, options });
   if (u.includes('/sendMessage')) {
     sentMessages.push(JSON.parse(options.body));
     return { ok: true, status: 200, json: async () => ({ ok: true, result: {} }), text: async () => 'ok' };
@@ -27,17 +24,6 @@ global.fetch = async (url, options = {}) => {
   }
   if (u.includes('api.telegram.org')) {
     return { ok: true, status: 200, json: async () => ({ ok: true, result: {} }), text: async () => 'ok' };
-  }
-  if (/commander_profile/.test(u)) {
-    if (method === 'GET') {
-      const body = [{ id: profileRow.id, split_day: profileRow.split_day }];
-      return { ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body), headers: { get: () => null } };
-    }
-    let posted = {};
-    try { posted = JSON.parse(options.body); } catch {}
-    if (posted.split_day !== undefined) profileRow.split_day = posted.split_day;
-    const body = [{ ...profileRow }];
-    return { ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body), headers: { get: () => null } };
   }
   if (method === 'POST' && /fitness_sessions(\?|$)/.test(u)) {
     let posted = {};
@@ -55,69 +41,50 @@ global.fetch = async (url, options = {}) => {
 };
 
 const { default: handler } = await import('./api/telegram.js');
-const { ARNOLD_SPLIT_ORDER, nextArnoldSplit } = await import('./lib/fitnessServer.js');
+const { FIXED_SPLIT_ORDER, getScheduledSplitForDate, getNextScheduledSplitForDate } = await import('./lib/fitnessServer.js');
 
 function createRes() {
   return { statusCode: 200, payload: null, status(c) { this.statusCode = c; return this; }, json(d) { this.payload = d; return this; } };
 }
 const post = (body) => { const res = createRes(); return handler({ method: 'POST', body }, res).then(() => res); };
 
-// rotation math
-assert.deepEqual(ARNOLD_SPLIT_ORDER, ['Upper A', 'Lower', 'Upper B']);
-assert.equal(nextArnoldSplit('Upper A'), 'Lower');
-assert.equal(nextArnoldSplit('Lower'), 'Upper B');
-assert.equal(nextArnoldSplit('Upper B'), 'Upper A');
-assert.equal(nextArnoldSplit('nonsense'), 'Upper A');
+// 1) Fixed weekday mapping (Cairo midday)
+assert.deepEqual(FIXED_SPLIT_ORDER, [
+  'Sun — Upper Push',
+  'Mon — Lower + Hinge',
+  'Tue — Upper Pull',
+  'Wed — Bonus (Optional)'
+]);
+assert.equal(getScheduledSplitForDate(new Date('2026-12-20T12:00:00+02:00')), 'Sun — Upper Push');
+assert.equal(getScheduledSplitForDate(new Date('2026-12-21T12:00:00+02:00')), 'Mon — Lower + Hinge');
+assert.equal(getScheduledSplitForDate(new Date('2026-12-22T12:00:00+02:00')), 'Tue — Upper Pull');
+assert.equal(getScheduledSplitForDate(new Date('2026-12-23T12:00:00+02:00')), 'Wed — Bonus (Optional)');
+assert.equal(getScheduledSplitForDate(new Date('2026-12-24T12:00:00+02:00')), null); // Thu rest
+assert.equal(getNextScheduledSplitForDate(new Date('2026-12-24T12:00:00+02:00')), 'Sun — Upper Push');
 
-// 1) first ever /log → asked which day, with the 3 picker buttons
+// 2) /log shows today's fixed schedule immediately (never asks first-run rotation)
 let res = await post({ update_id: 700001, message: { chat: { id: 111 }, text: '/log' } });
-assert.equal(res.payload.status, 'SPLIT_DAY_ASKED');
-let msg = sentMessages.at(-1);
-assert.ok(msg.text.includes('ARNOLD ROTATION'), 'ask message missing');
-const picker = msg.reply_markup.inline_keyboard.flat().map(b => b.callback_data).filter(d => d.startsWith('splitday:set:'));
-assert.equal(picker.length, 3, `expected 3 day buttons, got ${picker.length}`);
-
-// 2) tap "Shoulders + Arms" → state written, locked message shown
-res = await post({
-  update_id: 700002,
-  callback_query: { id: 'cb1', data: `splitday:set:${encodeURIComponent('Upper A')}`, message: { chat: { id: 111 }, message_id: 9 } }
-});
-assert.equal(profileRow.split_day, 'Upper A', 'state not persisted');
-let edited = editedMessages.at(-1);
-assert.ok(edited.text.includes('ROTATION LOCKED // TODAY: UPPER A'), edited.text);
-assert.ok(edited.text.includes('• Machine Shoulder Press'), 'locked message should list today exercises');
-
-// 3) /log again → no ask; prompt carries TODAY'S SPLIT + exercise list
-res = await post({ update_id: 700003, message: { chat: { id: 111 }, text: '/log' } });
 assert.equal(res.payload.status, 'WORKOUT_PROMPT_SENT');
-msg = sentMessages.at(-1);
-assert.ok(msg.text.includes("TODAY'S SPLIT: UPPER A"), msg.text);
-assert.ok(msg.text.includes('• Overhead Cable Extensions'));
+let msg = sentMessages.at(-1);
+assert.ok(msg.text.includes('WORKOUT // FIXED SCHEDULE'), msg.text);
 
-// 4) log the session → rotation advances to Chest + Back, confirmation shows it
-res = await post({ update_id: 700004, message: { chat: { id: 111 }, text: 'Machine Shoulder Press 60x8 55x8\nHammer Curls 20x10' } });
+// 3) /split sun, mon, tue, wed, rules
+for (const [cmd, expected] of [
+  ['/split sun', 'SUN — UPPER PUSH + WIDTH'],
+  ['/split mon', 'MON — LOWER + SAFE HINGE'],
+  ['/split tue', 'TUE — UPPER PULL + PRIORITIES'],
+  ['/split wed', 'WED — OPTIONAL BONUS'],
+  ['/split rules', 'EFFORT & PROGRESSION RULES']
+]) {
+  res = await post({ update_id: 700010 + sentMessages.length, message: { chat: { id: 111 }, text: cmd } });
+  assert.equal(res.payload.status, 'SPLIT_SENT');
+  assert.ok(sentMessages.at(-1).text.includes(expected), `${cmd} missing ${expected}`);
+}
+
+// 4) Logging a workout syncs cleanly and never auto-rotates
+res = await post({ update_id: 700099, message: { chat: { id: 111 }, text: 'Incline Smith Press 20x8 20x7\nCable Lateral Raise 12.5x12' } });
 assert.equal(res.payload.status, 'FITNESS_SYNCED');
-assert.equal(res.payload.rotationNext, 'Lower');
-assert.equal(profileRow.split_day, 'Lower', 'rotation did not auto-advance');
 msg = sentMessages.at(-1);
-assert.ok(msg.text.includes('NEXT SPLIT: LOWER'), msg.text);
-assert.ok(msg.text.includes('• Back Squat'), 'next-day exercises missing');
+assert.ok(msg.text.includes('fixed schedule'), msg.text);
 
-// 5) /split all shows the rotation header
-res = await post({ update_id: 700005, message: { chat: { id: 111 }, text: '/split all' } });
-assert.equal(res.payload.status, 'SPLIT_SENT');
-assert.ok(sentMessages.at(-1).text.includes('ROTATION // TODAY: LOWER · NEXT: UPPER B'));
-
-// 6) menu:splitday callback re-opens the picker (change day anytime)
-res = await post({ update_id: 700006, callback_query: { id: 'cb2', data: 'menu:splitday', message: { chat: { id: 111 }, message_id: 10 } } });
-assert.equal(res.payload.status, 'CALLBACK_HANDLED');
-assert.ok(editedMessages.at(-1).text.includes('ARNOLD ROTATION // SET TODAY'));
-
-// 7) a workout that matches no Arnold split never touches rotation
-profileRow.split_day = 'Lower';
-res = await post({ update_id: 700007, message: { chat: { id: 111 }, text: 'Zebra Jumps 10x5' } });
-assert.equal(res.payload.status, 'FITNESS_SYNCED');
-assert.equal(res.payload.rotationNext, null);
-assert.equal(profileRow.split_day, 'Lower', 'unknown split must not mutate rotation state');
-
-console.log('telegram-split-tests-ok');
+console.log('test_telegram_split: PASS');
