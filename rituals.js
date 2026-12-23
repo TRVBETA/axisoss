@@ -467,12 +467,18 @@
     if (pageEl && pageEl.classList.contains('active')) {
       renderRitualsView();
     }
+    if (typeof refreshCoreRitualsStrip === 'function') {
+      refreshCoreRitualsStrip();
+    }
   }
 
   let saveDebounce = null;
   function queueSaveRituals() {
     ritualsState.data.updatedAt = new Date().toISOString();
     persistLocalState();
+    if (typeof refreshCoreRitualsStrip === 'function') {
+      refreshCoreRitualsStrip();
+    }
     window.axisPendingRitualsMutation = true;
     clearTimeout(saveDebounce);
     saveDebounce = setTimeout(async () => {
@@ -698,6 +704,122 @@
     renderRitualsView();
   }
 
+  // ---- Unified Daily Rituals (core_todos where task_kind === 'ritual') ----
+  function getCoreRitualTodos() {
+    if (typeof coreDataState === 'undefined' || !Array.isArray(coreDataState.todos)) return [];
+    return coreDataState.todos.filter(t => String(t.task_kind || 'task') === 'ritual');
+  }
+
+  function renderCoreRitualsCardInnerHTML() {
+    const rituals = getCoreRitualTodos();
+    const done = rituals.filter(r => r.is_done).length;
+    const listHtml = typeof renderTodoListHTML === 'function'
+      ? renderTodoListHTML(rituals)
+      : '<div class="axis-quiet-note">No daily rituals yet.</div>';
+    return { done, total: rituals.length, listHtml };
+  }
+
+  function syncCoreRitualsSection() {
+    const listEl = document.getElementById('rituals-core-list');
+    const countEl = document.getElementById('rituals-core-count');
+    if (!listEl || !countEl) return;
+    const { done, total, listHtml } = renderCoreRitualsCardInnerHTML();
+    listEl.innerHTML = listHtml;
+    countEl.textContent = `${done}/${total}`;
+  }
+
+  async function handleQuickRitualAdd(e) {
+    e.preventDefault();
+    const input = document.getElementById('rituals-quick-add-input');
+    const title = String(input?.value || '').trim();
+    if (!title) return;
+    if (input) input.value = '';
+
+    const tempId = `temp-ritual-${Date.now()}`;
+    const today = cairoDayKey(0);
+    const optimisticRow = {
+      id: tempId,
+      title,
+      is_done: false,
+      is_daily: true,
+      points: 1,
+      points_auto: 1,
+      task_kind: 'ritual',
+      mode: 'desk',
+      impact: 1,
+      resistance: 1,
+      depth: 0,
+      must_win: false,
+      done_definition: '',
+      status: 'committed',
+      last_reset_key: today,
+      completed_day_key: null,
+      pending: true
+    };
+
+    if (typeof coreDataState !== 'undefined' && Array.isArray(coreDataState.todos)) {
+      coreDataState.todos = [optimisticRow, ...coreDataState.todos];
+      if (typeof persistCoreDataSnapshot === 'function') persistCoreDataSnapshot();
+      syncCoreRitualsSection();
+      if (typeof refreshCoreRitualsStrip === 'function') refreshCoreRitualsStrip();
+    }
+
+    window.axisPendingCoreMutation = true;
+    try {
+      const resp = await fetch('/api/coredata', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'todo-add',
+          title,
+          isDaily: true,
+          taskKind: 'ritual',
+          points: 1
+        })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) throw new Error(data.error || `HTTP ${resp.status}`);
+      if (typeof coreDataState !== 'undefined' && Array.isArray(coreDataState.todos)) {
+        coreDataState.todos = coreDataState.todos.map(t =>
+          t.id === tempId ? { ...(data.row || optimisticRow), pending: false } : t
+        );
+        if (typeof persistCoreDataSnapshot === 'function') persistCoreDataSnapshot();
+      }
+      if (data.daily && typeof applyDailyServerRow === 'function') {
+        applyDailyServerRow(data.daily, { silent: true });
+      }
+      syncCoreRitualsSection();
+      if (typeof refreshCoreRitualsStrip === 'function') refreshCoreRitualsStrip();
+    } catch (err) {
+      if (typeof coreDataState !== 'undefined' && Array.isArray(coreDataState.todos)) {
+        coreDataState.todos = coreDataState.todos.filter(t => t.id !== tempId);
+        if (typeof persistCoreDataSnapshot === 'function') persistCoreDataSnapshot();
+      }
+      if (input) input.value = title;
+      syncCoreRitualsSection();
+      if (typeof refreshCoreRitualsStrip === 'function') refreshCoreRitualsStrip();
+      console.warn('Quick ritual add failed:', err.message);
+    } finally {
+      window.axisPendingCoreMutation = false;
+    }
+  }
+
+  function getRitualsSummary() {
+    const blocks = getBodyBlocks().filter(b => b.daily);
+    const doneSet = getTodayBodyDoneSet();
+    const bodyDone = blocks.filter(b => doneSet.has(b.id)).length;
+    const faceMeta = computeFaceRampMeta();
+    return {
+      bodyDone,
+      bodyTotal: blocks.length,
+      gymDay: isGymDayToday(),
+      amSpf: !!faceMeta.todayEntry.amSpf,
+      pmFace: faceMeta.todayEntry.pm || '',
+      faceTonightCue: faceMeta.tonightCue
+    };
+  }
+
   // ---- Render ----
   function renderVideoHTML(sub) {
     const watchUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(sub.vid)}`;
@@ -760,6 +882,7 @@
     const dailyBlocks = blocks.filter(b => b.daily);
     const doneCount = dailyBlocks.filter(b => doneSet.has(b.id)).length;
     const faceMeta = computeFaceRampMeta();
+    const coreRituals = renderCoreRitualsCardInnerHTML();
 
     container.innerHTML = `
       <div class="cockpit-header">
@@ -770,7 +893,23 @@
         </div>
       </div>
 
-      <!-- SECTION 1: DAILY BODY WORK (BUILD & CORRECT) -->
+      <!-- SECTION 1: DAILY CHECKLIST RITUALS (UNIFIED WITH CORE & TELEGRAM /ritual) -->
+      <section class="cockpit-card stack stack-md">
+        <div class="row flex-wrap" style="justify-content: space-between; align-items: center; gap: 10px;">
+          <div class="stack" style="gap: 2px;">
+            <span class="axis-section-overline">Daily Rituals • Synced With Telegram /ritual</span>
+            <div class="text-sm text-muted">Repeating daily anchors (creatine, sunlight, custom habits). Resets every morning at 6 AM.</div>
+          </div>
+          <span id="rituals-core-count" class="badge badge-cyan font-mono">${coreRituals.done}/${coreRituals.total}</span>
+        </div>
+        <form class="axis-quick-add" onsubmit="window.axisRituals.addCoreRitual(event)">
+          <input id="rituals-quick-add-input" class="tactical-input" autocomplete="off" placeholder="Add a daily ritual (e.g. Creatine 5g, Morning sunlight) — hit Enter" />
+          <button type="submit" class="tactical-btn tactical-btn-primary" style="flex-shrink: 0;">Add Ritual</button>
+        </form>
+        <div id="rituals-core-list" class="axis-task-list" style="gap: 8px;">${coreRituals.listHtml}</div>
+      </section>
+
+      <!-- SECTION 2: DAILY BODY WORK (BUILD & CORRECT) -->
       <section class="cockpit-card stack stack-md">
         <div class="row flex-wrap" style="justify-content: space-between; align-items: center; gap: 10px;">
           <div class="stack" style="gap: 2px;">
@@ -1009,6 +1148,9 @@
     setFacePm: setFacePmMode,
     setFaceStart: setFaceStartDate,
     toggleAzelaic: toggleFaceAzelaic,
-    toggleFaceGuide
+    toggleFaceGuide,
+    addCoreRitual: handleQuickRitualAdd,
+    syncCoreRituals: syncCoreRitualsSection,
+    getSummary: getRitualsSummary
   };
 })();

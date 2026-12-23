@@ -21,6 +21,32 @@ function decodeIncomingBinary(binaryBase64, mimeType = 'application/octet-stream
   };
 }
 
+async function createSignedUploadUrl(storagePath) {
+  const headers = supabaseHeaders({ 'Content-Type': 'application/json' });
+  const url = `${process.env.SUPABASE_URL}/storage/v1/object/upload/sign/${BUCKET}/${storagePath}`;
+  const response = await fetch(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({})
+  });
+  const text = await response.text();
+  let parsed = {};
+  try { parsed = JSON.parse(text); } catch {}
+  if (!response.ok || !parsed?.url) {
+    throw new Error(parsed?.message || parsed?.error || text.slice(0, 200) || 'SIGNED UPLOAD URL FAILED');
+  }
+  const rel = String(parsed.url || '');
+  const fullUrl = rel.startsWith('http')
+    ? rel
+    : `${process.env.SUPABASE_URL}/storage/v1${rel.startsWith('/') ? '' : '/'}${rel}`;
+  return {
+    signedUploadUrl: fullUrl,
+    token: parsed.token || '',
+    storagePath,
+    publicUrl: `${process.env.SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${storagePath}`
+  };
+}
+
 async function uploadToStorage(storagePath, binaryBase64, mimeType) {
   const decoded = decodeIncomingBinary(binaryBase64, mimeType);
   if (!decoded) throw new Error('BINARY PAYLOAD REQUIRED');
@@ -129,6 +155,61 @@ export default async function handler(req, res) {
   if (req.method === 'POST') {
     try {
       const action = String(req.body?.action || '').trim().toLowerCase();
+
+      if (action === 'upload-url') {
+        const bookId = String(req.body?.id || `lib-${Date.now()}`).trim();
+        const bookType = String(req.body?.bookType || '').trim().toLowerCase();
+        if (!['pdf', 'epub'].includes(bookType)) {
+          return res.status(400).json({ ok: false, error: 'BOOK TYPE MUST BE PDF OR EPUB' });
+        }
+        const storagePath = `library/${bookId}.${bookType === 'pdf' ? 'pdf' : 'epub'}`;
+        const signed = await createSignedUploadUrl(storagePath);
+        return res.status(200).json({ ok: true, id: bookId, ...signed });
+      }
+
+      if (action === 'register') {
+        const bookId = String(req.body?.id || '').trim();
+        const title = String(req.body?.title || '').trim();
+        const author = String(req.body?.author || 'Unknown').trim();
+        const bookType = String(req.body?.bookType || '').trim().toLowerCase();
+        const storagePath = String(req.body?.storagePath || '').trim();
+        const currPage = Number(req.body?.currPage || 0);
+        const totalPages = Number(req.body?.totalPages || 0) || 100;
+        const carryForward = req.body?.carryForward !== false;
+        if (!bookId || !title || !['pdf', 'epub'].includes(bookType) || !storagePath) {
+          return res.status(400).json({ ok: false, error: 'MISSING REGISTER FIELDS' });
+        }
+        const rows = await supabaseRequest('library_books?on_conflict=id', {
+          method: 'POST',
+          headers: supabaseHeaders({ Prefer: 'resolution=merge-duplicates,return=representation' }),
+          body: {
+            id: bookId,
+            title,
+            author,
+            book_type: bookType,
+            curr_page: currPage,
+            total_pages: totalPages,
+            carry_forward: carryForward,
+            storage_path: storagePath
+          }
+        });
+        return res.status(200).json({ ok: true, row: Array.isArray(rows) ? rows[0] : rows });
+      }
+
+      if (action === 'rename') {
+        const id = String(req.body?.id || '').trim();
+        if (!id) return res.status(400).json({ ok: false, error: 'BOOK ID REQUIRED' });
+        const patch = {};
+        if (typeof req.body?.title === 'string' && req.body.title.trim()) patch.title = req.body.title.trim().slice(0, 160);
+        if (typeof req.body?.author === 'string') patch.author = req.body.author.trim().slice(0, 120) || 'Unknown';
+        if (req.body?.totalPages != null && Number(req.body.totalPages) > 0) patch.total_pages = Math.round(Number(req.body.totalPages));
+        if (typeof req.body?.carryForward === 'boolean') patch.carry_forward = req.body.carryForward;
+        const rows = await supabaseRequest(`library_books?id=eq.${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          body: patch
+        });
+        return res.status(200).json({ ok: true, row: Array.isArray(rows) ? rows[0] : rows });
+      }
 
       if (action === 'delete') {
         const id = String(req.body?.id || '').trim();

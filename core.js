@@ -526,7 +526,7 @@ function renderCoreHomeNow() {
                 <div class="axis-panel-head">
                     <div class="stack stack-sm" style="gap: 4px;">
                         <span id="axis-tasks-heading" class="axis-section-overline" style="color: var(--hud-violet);">${coreDataState.taskFilterTag === null ? 'All' : coreDataState.taskFilterTag === '' ? 'Inbox' : coreDataState.taskFilterTag.toUpperCase()}</span>
-                        <div class="axis-card-subtitle">Rituals pinned first, then work.</div>
+                        <div class="axis-card-subtitle">Work tasks only. Daily rituals live in the Rituals tab.</div>
                     </div>
                     <div class="axis-chip-row">
                         <button id="axis-open-task-modal" type="button" class="tactical-btn tactical-btn-primary" onclick="openTaskModal()">Add task</button>
@@ -541,13 +541,7 @@ function renderCoreHomeNow() {
                     </label>
                     <button type="submit" class="tactical-btn" style="flex-shrink: 0;">Add</button>
                 </form>
-                <div class="axis-inline-group" style="gap: 10px;">
-                    <div class="axis-inline-group-head">
-                        <span class="badge badge-cyan">Rituals</span>
-                        <span id="axis-rituals-count" class="axis-muted-caption">${todayTelemetry.ritualsDoneV4 || 0}/${todayTelemetry.ritualsTotalV4 || rituals.length}</span>
-                    </div>
-                    <div id="axis-rituals-list" class="axis-task-list" style="gap: 8px;">${renderTodoListHTML(rituals)}</div>
-                </div>
+                <div id="axis-core-rituals-strip">${renderCoreRitualsStripHTML(rituals)}</div>
                 <div class="divider"></div>
                 <div class="axis-inline-group" style="gap: 10px;">
                     <div class="axis-inline-group-head">
@@ -1081,6 +1075,39 @@ function renderNextUpQueueHTML() {
     </div>`).join("")}</div>`;
 }
 
+function renderCoreRitualsStripHTML(ritualsList = null) {
+  const rituals = Array.isArray(ritualsList)
+    ? ritualsList
+    : (coreDataState.todos || []).filter((todo) => todo.task_kind === "ritual");
+  const customDone = rituals.filter((r) => r.is_done).length;
+  const customTotal = rituals.length;
+  const summary =
+    window.axisRituals && typeof window.axisRituals.getSummary === "function"
+      ? window.axisRituals.getSummary()
+      : null;
+  const bodyLabel = summary ? `Body ${summary.bodyDone}/${summary.bodyTotal}` : "Body 0/5";
+  const facePm = summary?.pmFace === "acretin" ? "TRET" : summary?.pmFace === "rest" ? "REST" : "PM ·";
+  const faceAm = summary?.amSpf ? "SPF ✓" : "SPF ·";
+  return `
+    <div class="axis-rituals-bridge" onclick="switchModule('rituals')" role="button" tabindex="0">
+      <div class="row flex-wrap" style="gap: 8px; align-items: center;">
+        <span class="badge badge-cyan">Rituals</span>
+        <span class="font-mono text-sm text-main">Daily ${customDone}/${customTotal}</span>
+        <span class="text-muted">·</span>
+        <span class="font-mono text-sm text-main">${bodyLabel}</span>
+        <span class="text-muted">·</span>
+        <span class="font-mono text-sm" style="color: ${summary?.pmFace === "acretin" ? "var(--hud-violet)" : summary?.amSpf ? "var(--hud-optimal)" : "var(--text-muted)"};">${faceAm} / ${facePm}</span>
+      </div>
+      <span class="font-mono text-sm" style="color: var(--hud-violet); flex-shrink: 0;">Open →</span>
+    </div>
+  `;
+}
+
+function refreshCoreRitualsStrip() {
+  const el = document.getElementById("axis-core-rituals-strip");
+  if (el) el.innerHTML = renderCoreRitualsStripHTML();
+}
+
 function renderTodoListHTML(items = coreDataState.todos) {
   if (!items.length) {
     return `<div class="axis-quiet-note">Nothing here yet.</div>`;
@@ -1198,8 +1225,11 @@ function renderTaskRailHTML() {
     } else {
       count = all.filter(t => !t.is_done && String(t.tag || "") === cat.tag).length;
     }
-    const isActive = coreDataState.taskFilterTag === cat.tag;
-    return `<button type="button" class="axis-rail-btn ${isActive ? 'active' : ''}" onclick="setTaskFilter('${cat.tag === null ? 'null' : cat.tag}')" style="display:flex; align-items:center; justify-content:space-between; padding:9px 11px; border-radius:8px; background:${isActive ? 'var(--hud-violet)' : 'transparent'}; color:${isActive ? 'var(--text-dark)' : 'var(--text-main)'}; border:1px solid ${isActive ? 'var(--hud-violet)' : 'var(--line-soft)'}; font-family:var(--font-mono); font-size:0.76rem; font-weight:600; letter-spacing:0.02em; transition:all 120ms ease;">
+    const isActive = cat.tag !== "rituals" && coreDataState.taskFilterTag === cat.tag;
+    const clickAction = cat.tag === "rituals"
+      ? "switchModule('rituals')"
+      : `setTaskFilter('${cat.tag === null ? 'null' : cat.tag}')`;
+    return `<button type="button" class="axis-rail-btn ${isActive ? 'active' : ''}" onclick="${clickAction}" style="display:flex; align-items:center; justify-content:space-between; padding:9px 11px; border-radius:8px; background:${isActive ? 'var(--hud-violet)' : 'transparent'}; color:${isActive ? 'var(--text-dark)' : 'var(--text-main)'}; border:1px solid ${isActive ? 'var(--hud-violet)' : 'var(--line-soft)'}; font-family:var(--font-mono); font-size:0.76rem; font-weight:600; letter-spacing:0.02em; transition:all 120ms ease;">
         <span>${cat.label}</span>
         <span style="background:${isActive ? 'rgba(0,0,0,0.16)' : 'rgba(255,255,255,0.06)'}; color:${isActive ? 'var(--text-dark)' : 'var(--text-muted)'}; padding:2px 7px; border-radius:6px; font-size:0.65rem; font-weight:700;">${count}</span>
     </button>`;
@@ -1330,6 +1360,9 @@ async function applyDailyServerRow(row = {}, { silent = false } = {}) {
       todayTelemetry.watchedTutorial ? "true" : "false",
     );
     if (!(silent && coreEditingActive())) renderCoreHome();
+    if (window.axisRituals && typeof window.axisRituals.syncCoreRituals === "function") {
+      window.axisRituals.syncCoreRituals();
+    }
     return true;
 }
 
@@ -1654,6 +1687,9 @@ async function applyCoreServerData(data = {}, { silent = false } = {}) {
       JSON.stringify(coreDataState.markers || []),
     );
     if (!(silent && coreEditingActive())) renderCoreHome();
+    if (window.axisRituals && typeof window.axisRituals.syncCoreRituals === "function") {
+      window.axisRituals.syncCoreRituals();
+    }
     return true;
 }
 
@@ -2239,10 +2275,12 @@ function updateMarkerDraft(field, value) {
 
 function renderTasksSectionOnly() {
   const railEl = document.getElementById("axis-task-rail-body");
-  const ritualsEl = document.getElementById("axis-rituals-list");
   const workEl = document.getElementById("axis-work-list");
-  if (!railEl || !ritualsEl || !workEl) {
+  if (!railEl || !workEl) {
     renderCoreHome();
+    if (window.axisRituals && typeof window.axisRituals.syncCoreRituals === "function") {
+      window.axisRituals.syncCoreRituals();
+    }
     return;
   }
   const rituals = (coreDataState.todos || []).filter(
@@ -2259,7 +2297,8 @@ function renderTasksSectionOnly() {
   });
 
   railEl.innerHTML = renderTaskRailHTML();
-  ritualsEl.innerHTML = renderTodoListHTML(rituals);
+  const stripEl = document.getElementById("axis-core-rituals-strip");
+  if (stripEl) stripEl.innerHTML = renderCoreRitualsStripHTML(rituals);
   workEl.innerHTML = renderTodoListHTML(filteredTasks);
 
   const headingEl = document.getElementById("axis-tasks-heading");
@@ -2271,14 +2310,12 @@ function renderTasksSectionOnly() {
           ? "Inbox"
           : coreDataState.taskFilterTag.toUpperCase();
   }
-  const ritualsCountEl = document.getElementById("axis-rituals-count");
-  if (ritualsCountEl) {
-    const doneCount = rituals.filter((r) => r.is_done).length;
-    ritualsCountEl.textContent = `${doneCount}/${rituals.length}`;
-  }
   const workCountEl = document.getElementById("axis-work-count");
   if (workCountEl) {
     workCountEl.textContent = `${filteredTasks.length} open`;
+  }
+  if (window.axisRituals && typeof window.axisRituals.syncCoreRituals === "function") {
+    window.axisRituals.syncCoreRituals();
   }
   const nextUpEl = document.getElementById("axis-next-up-wrap");
   if (nextUpEl) {

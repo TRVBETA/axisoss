@@ -10,22 +10,24 @@
 // install+precache, so each deploy ships atomically fresh files (no
 // index-new/scripts-stale mismatch window). The activate handler below
 // deletes the old cache automatically.
-const AXIS_SW_CACHE = 'axis-shell-v66-rituals';
+const AXIS_SW_CACHE = 'axis-shell-v68-library-fix';
 const AXIS_SHELL = [
   '/',
   '/index.html',
-  '/styles.css?v=66',
+  '/styles.css?v=68',
   '/auth.js',
   '/idle.js',
   '/slider.js',
   '/supabase.js',
-  '/core.js',
+  '/core.js?v=67',
   '/modals.js',
   '/fitness.js',
-  '/rituals.js?v=66',
+  '/rituals.js?v=67',
   '/sleep.js',
   '/music.js',
-  '/library.js',
+  '/library.js?v=68',
+  '/vendor/jszip.min.js',
+  '/vendor/epub.min.js',
   '/journal.js',
   '/design.js',
   '/nutrition.js',
