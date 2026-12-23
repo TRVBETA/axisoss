@@ -21,6 +21,7 @@ import {
   updateTodo
 } from '../lib/coreDataServer.js';
 import { getDailyTelemetry } from '../lib/dailyServer.js';
+import { fetchRitualsState } from '../lib/ritualsServer.js';
 import { fetchFitnessFeed } from '../lib/fitnessServer.js';
 import { fetchNutritionSummary } from '../lib/nutritionServer.js';
 import { fetchJournalEntries } from '../lib/journalServer.js';
@@ -54,7 +55,8 @@ async function handleSyncDelta(_req, res) {
           throw err;
         })
     }),
-    journal: async () => ({ rows: await fetchJournalEntries(120) })
+    journal: async () => ({ rows: await fetchJournalEntries(120) }),
+    rituals: async () => fetchRitualsState()
   };
 
   const keys = Object.keys(jobDefs);

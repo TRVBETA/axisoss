@@ -18,7 +18,7 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
     />
     <link rel="manifest" href="manifest.webmanifest" />
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="styles.css?v=66" />
   </head>
   <body>
       <div class="boot-overlay" id="system-boot-overlay">
@@ -140,6 +140,13 @@
         </button>
         <button
           class="nav-tab-btn"
+          id="tab-rituals"
+          onclick="switchModule('rituals')"
+        >
+          Rituals
+        </button>
+        <button
+          class="nav-tab-btn"
           id="tab-music"
           onclick="switchModule('music')"
         >
@@ -200,6 +207,7 @@
     <main class="axis-workspace">
       <div id="module-core" class="module-page active"></div>
       <div id="module-fitness" class="module-page"></div>
+      <div id="module-rituals" class="module-page"></div>
       <div id="module-music" class="module-page"></div>
       <div id="module-library" class="module-page"></div>
       <div id="module-journal" class="module-page"></div>
@@ -267,6 +275,7 @@
     <script src="core.js"></script>
     <script src="modals.js"></script>
     <script src="fitness.js"></script>
+    <script src="rituals.js?v=66"></script>
     <script src="sleep.js"></script>
     <script src="music.js"></script>
     <script src="library.js"></script>
@@ -346,6 +355,7 @@
         if (typeof loadClipboardFromServer === "function") tasks.push(loadClipboardFromServer({ silent }));
         if (typeof loadCoreDataFromServer === "function") tasks.push(loadCoreDataFromServer({ silent }));
         if (typeof loadFitnessFromServer === "function") tasks.push(loadFitnessFromServer({ silent }));
+        if (typeof loadRitualsFromServer === "function") tasks.push(loadRitualsFromServer({ silent }));
         if (window.axisSleep && typeof window.axisSleep.load === "function") tasks.push(window.axisSleep.load({ silent }));
         if (typeof loadNutritionFromServer === "function") tasks.push(loadNutritionFromServer({ silent }));
         if (typeof loadLibraryFromServer === "function") tasks.push(loadLibraryFromServer({ silent }));
@@ -369,6 +379,8 @@
           jobs.push(() => applyNutritionServerData(data.nutrition, { silent, skipDailyRefresh: true }));
         if (data.fitness && typeof applyFitnessServerData === "function")
           jobs.push(() => applyFitnessServerData(data.fitness, { silent }));
+        if (data.rituals && typeof applyRitualsServerData === "function")
+          jobs.push(() => applyRitualsServerData(data.rituals, { silent }));
         if (data.sleep && window.axisSleep && typeof window.axisSleep.applyHandoff === "function")
           jobs.push(() => window.axisSleep.applyHandoff(data.sleep.handoff || null, { silent }));
         if (data.library && typeof applyLibraryServerRows === "function")
@@ -437,6 +449,7 @@
         if (typeof initSupabase === "function") initSupabase();
         if (typeof initCore === "function") initCore();
         if (typeof initFitness === "function") initFitness();
+        if (typeof initRituals === "function") initRituals();
         if (window.axisSleep && typeof window.axisSleep.init === "function") {
           window.axisSleep.init();
         }
@@ -482,6 +495,7 @@
         if (document.hidden) return;
         if (window.axisPendingDailyMutation) return;
         if (window.axisPendingCoreMutation) return;
+        if (window.axisPendingRitualsMutation) return;
         if (axisUserIsEditing()) return;
 
         window.axisAutoSyncBusy = true;
@@ -597,6 +611,11 @@
           typeof refreshFitnessView === "function"
         )
           refreshFitnessView();
+        if (
+          targetModule === "rituals" &&
+          typeof refreshRitualsView === "function"
+        )
+          refreshRitualsView();
         if (
           targetModule === "design" &&
           typeof refreshDesignView === "function"

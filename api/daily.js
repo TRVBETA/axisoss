@@ -17,6 +17,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { isAuthenticatedRequest } from '../lib/axisAuth.js';
 import { applyDailyAction, getDailyTelemetry, upsertDailyTelemetry } from '../lib/dailyServer.js';
+import { fetchRitualsState, saveRitualsState } from '../lib/ritualsServer.js';
 import { currentAxisDayKey } from '../lib/coreDataServer.js';
 import { supabaseRequest } from '../lib/supabaseServer.js';
 import {
@@ -359,6 +360,28 @@ export default async function handler(req, res) {
 
   // Reminders namespace
   const ns = String(req.query?.ns || req.body?.ns || '').toLowerCase();
+
+  // Rituals namespace (body work + face/acretin ramp-up, consolidated under /api/daily)
+  if (ns === 'rituals') {
+    if (req.method === 'GET') {
+      try {
+        const result = await fetchRitualsState();
+        return res.status(200).json({ ok: true, ...result });
+      } catch (e) {
+        return res.status(500).json({ ok: false, error: e.message || 'FAILED TO LOAD RITUALS' });
+      }
+    }
+    if (req.method === 'POST') {
+      try {
+        const result = await saveRitualsState(req.body?.state || req.body || {});
+        return res.status(200).json({ ok: true, ...result });
+      } catch (e) {
+        return res.status(500).json({ ok: false, error: e.message || 'FAILED TO SAVE RITUALS' });
+      }
+    }
+    return res.status(405).json({ ok: false, error: 'METHOD NOT ALLOWED' });
+  }
+
   if (ns === 'reminders') {
     const supabase = getSupabase();
     if (!supabase) {

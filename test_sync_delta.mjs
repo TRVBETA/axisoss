@@ -65,7 +65,7 @@ res = createRes();
 await handler(authedReq({ method: 'GET', query: { action: 'sync-delta' }, headers: { cookie: `axis_session=${encodeURIComponent(session)}` } }), res);
 assert.equal(res.statusCode, 200);
 assert.equal(res.payload.ok, true);
-for (const key of ['daily', 'core', 'clipboard', 'nutrition', 'fitness', 'sleep', 'library', 'journal']) {
+for (const key of ['daily', 'core', 'clipboard', 'nutrition', 'fitness', 'sleep', 'library', 'journal', 'rituals']) {
   assert.ok(key in res.payload, `missing key: ${key}`);
 }
 assert.ok(res.payload.daily && 'row' in res.payload.daily);

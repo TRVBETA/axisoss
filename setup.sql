@@ -477,3 +477,11 @@ ALTER TABLE public.daily_debrief_logs ADD COLUMN IF NOT EXISTS work_points_v4 in
 -- v64: task groups (COLLEGE/BODY/MIND/MUSIC/DESIGN) + Arnold rotation state
 ALTER TABLE public.core_todos ADD COLUMN IF NOT EXISTS tag text;
 ALTER TABLE public.commander_profile ADD COLUMN IF NOT EXISTS split_day text;
+
+-- v66: Rituals (Daily Body Work + Acretin 0.025% ramp-up state)
+CREATE TABLE IF NOT EXISTS public.axis_rituals_state (
+    id text PRIMARY KEY DEFAULT 'axis_rituals',
+    payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.axis_rituals_state DISABLE ROW LEVEL SECURITY;
