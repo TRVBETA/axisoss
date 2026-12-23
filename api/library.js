@@ -128,6 +128,21 @@ export default async function handler(req, res) {
         });
       }
 
+      if (action === 'notes') {
+        const id = String(req.query?.id || '').trim();
+        if (!id) return res.status(400).json({ ok: false, error: 'BOOK ID REQUIRED' });
+        try {
+          const rows = await supabaseRequest(`library_notes?book_id=eq.${encodeURIComponent(id)}&select=book_id,notes,updated_at&limit=1`);
+          const row = Array.isArray(rows) ? rows[0] : rows;
+          return res.status(200).json({ ok: true, notes: Array.isArray(row?.notes) ? row.notes : [], persisted: !!row });
+        } catch (err) {
+          if (/library_notes|42P01|does not exist|relation/i.test(String(err?.message || ''))) {
+            return res.status(200).json({ ok: true, notes: [], persisted: false, needsMigration: true });
+          }
+          throw err;
+        }
+      }
+
       if (action === 'fileurl') {
         const id = String(req.query?.id || '').trim();
         if (!id) return res.status(400).json({ ok: false, error: 'BOOK ID REQUIRED' });
@@ -209,6 +224,34 @@ export default async function handler(req, res) {
           body: patch
         });
         return res.status(200).json({ ok: true, row: Array.isArray(rows) ? rows[0] : rows });
+      }
+
+      if (action === 'notes-save') {
+        const id = String(req.body?.id || '').trim();
+        if (!id) return res.status(400).json({ ok: false, error: 'BOOK ID REQUIRED' });
+        const rawNotes = Array.isArray(req.body?.notes) ? req.body.notes : [];
+        const cleanNotes = rawNotes.slice(0, 200).map((n) => ({
+          id: String(n?.id || `note-${Date.now()}`).slice(0, 64),
+          text: String(n?.text || '').trim().slice(0, 2000),
+          locLabel: String(n?.locLabel || '').trim().slice(0, 80),
+          page: n?.page != null ? Number(n.page) : null,
+          cfi: typeof n?.cfi === 'string' ? n.cfi.slice(0, 2048) : null,
+          createdAt: n?.createdAt || new Date().toISOString()
+        })).filter((n) => n.text.length > 0);
+        try {
+          const rows = await supabaseRequest('library_notes?on_conflict=book_id', {
+            method: 'POST',
+            headers: supabaseHeaders({ Prefer: 'resolution=merge-duplicates,return=representation' }),
+            body: { book_id: id, notes: cleanNotes, updated_at: new Date().toISOString() }
+          });
+          const saved = Array.isArray(rows) ? rows[0] : rows;
+          return res.status(200).json({ ok: true, notes: saved?.notes || cleanNotes, persisted: true });
+        } catch (err) {
+          if (/library_notes|42P01|does not exist|relation/i.test(String(err?.message || ''))) {
+            return res.status(200).json({ ok: true, notes: cleanNotes, persisted: false, needsMigration: true });
+          }
+          throw err;
+        }
       }
 
       if (action === 'delete') {

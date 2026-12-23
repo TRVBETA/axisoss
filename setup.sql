@@ -485,3 +485,11 @@ CREATE TABLE IF NOT EXISTS public.axis_rituals_state (
     updated_at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE public.axis_rituals_state DISABLE ROW LEVEL SECURITY;
+
+-- v69: Library reading notes per book (Readest-style reader sidebar)
+CREATE TABLE IF NOT EXISTS public.library_notes (
+    book_id text PRIMARY KEY REFERENCES public.library_books(id) ON DELETE CASCADE,
+    notes jsonb NOT NULL DEFAULT '[]'::jsonb,
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.library_notes DISABLE ROW LEVEL SECURITY;

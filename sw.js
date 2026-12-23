@@ -10,11 +10,11 @@
 // install+precache, so each deploy ships atomically fresh files (no
 // index-new/scripts-stale mismatch window). The activate handler below
 // deletes the old cache automatically.
-const AXIS_SW_CACHE = 'axis-shell-v68-library-fix';
+const AXIS_SW_CACHE = 'axis-shell-v69-readest-library';
 const AXIS_SHELL = [
   '/',
   '/index.html',
-  '/styles.css?v=68',
+  '/styles.css?v=69',
   '/auth.js',
   '/idle.js',
   '/slider.js',
@@ -25,9 +25,11 @@ const AXIS_SHELL = [
   '/rituals.js?v=67',
   '/sleep.js',
   '/music.js',
-  '/library.js?v=68',
+  '/library.js?v=69',
   '/vendor/jszip.min.js',
   '/vendor/epub.min.js',
+  '/vendor/pdf.min.js',
+  '/vendor/pdf.worker.min.js',
   '/journal.js',
   '/design.js',
   '/nutrition.js',
