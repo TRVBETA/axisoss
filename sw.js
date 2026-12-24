@@ -10,19 +10,19 @@
 // install+precache, so each deploy ships atomically fresh files (no
 // index-new/scripts-stale mismatch window). The activate handler below
 // deletes the old cache automatically.
-const AXIS_SW_CACHE = 'axis-shell-v71-reader-translate';
+const AXIS_SW_CACHE = 'axis-shell-v72-neck-ladder';
 const AXIS_SHELL = [
   '/',
   '/index.html',
-  '/styles.css?v=71',
+  '/styles.css?v=72',
   '/auth.js',
   '/idle.js',
   '/slider.js',
   '/supabase.js',
-  '/core.js?v=67',
+  '/core.js?v=72',
   '/modals.js',
   '/fitness.js',
-  '/rituals.js?v=67',
+  '/rituals.js?v=72',
   '/sleep.js',
   '/music.js',
   '/library.js?v=71',

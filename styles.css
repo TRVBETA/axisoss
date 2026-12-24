@@ -4122,6 +4122,97 @@ input[type="file"]::file-selector-button:hover {
   background: var(--hud-violet-subtle);
 }
 
+/* Neck Training 6-Level Ladder */
+.neck-level-strip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.neck-level-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 9px 6px;
+  border-radius: 10px;
+  border: 1px solid var(--line-soft);
+  background: var(--surface-softer);
+  color: var(--text-muted);
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+}
+
+.neck-level-pill:hover {
+  border-color: var(--line-strong);
+  color: var(--text-main);
+}
+
+.neck-level-pill.is-past {
+  border-color: rgba(162, 184, 150, 0.35);
+  color: var(--hud-optimal);
+}
+
+.neck-level-pill.is-active {
+  border-color: var(--hud-violet);
+  background: var(--hud-violet-subtle);
+  color: var(--hud-violet);
+}
+
+.neck-pacer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line-soft);
+}
+
+.neck-pacer-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.neck-pacer-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #a77b47, var(--hud-violet));
+  transition: width 0.22s linear;
+}
+
+.neck-log-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--surface-softer);
+  border: 1px solid var(--line-soft);
+}
+
+.neck-mini-num {
+  width: 64px;
+  padding: 5px 8px;
+  font-size: 0.78rem;
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .neck-level-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 900px) {
   .rituals-grid {
     grid-template-columns: 1fr;

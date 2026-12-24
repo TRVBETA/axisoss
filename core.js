@@ -1086,6 +1086,9 @@ function renderCoreRitualsStripHTML(ritualsList = null) {
       ? window.axisRituals.getSummary()
       : null;
   const bodyLabel = summary ? `Body ${summary.bodyDone}/${summary.bodyTotal}` : "Body 0/5";
+  const neckLabel = summary
+    ? (summary.neckDoneToday ? `Neck L${summary.neckLevel} ✓` : `Neck L${summary.neckLevel} (${summary.neckWeek}/3)`)
+    : "Neck L1";
   const facePm = summary?.pmFace === "acretin" ? "TRET" : summary?.pmFace === "rest" ? "REST" : "PM ·";
   const faceAm = summary?.amSpf ? "SPF ✓" : "SPF ·";
   return `
@@ -1095,6 +1098,8 @@ function renderCoreRitualsStripHTML(ritualsList = null) {
         <span class="font-mono text-sm text-main">Daily ${customDone}/${customTotal}</span>
         <span class="text-muted">·</span>
         <span class="font-mono text-sm text-main">${bodyLabel}</span>
+        <span class="text-muted">·</span>
+        <span class="font-mono text-sm" style="color: ${summary?.neckDoneToday ? "var(--hud-optimal)" : "var(--text-main)"};">${neckLabel}</span>
         <span class="text-muted">·</span>
         <span class="font-mono text-sm" style="color: ${summary?.pmFace === "acretin" ? "var(--hud-violet)" : summary?.amSpf ? "var(--hud-optimal)" : "var(--text-muted)"};">${faceAm} / ${facePm}</span>
       </div>

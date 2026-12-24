@@ -60,6 +60,10 @@
     return {
       dayMode: 'A',
       bodyWorkDays: {},
+      neck: {
+        level: 1,
+        days: {}
+      },
       face: {
         product: 'Acretin 0.025%',
         startDate: cairoDayKey(0),
@@ -87,6 +91,10 @@
     return {
       dayMode: String(src.dayMode || base.dayMode || 'A').toUpperCase() === 'B' ? 'B' : 'A',
       bodyWorkDays: (src.bodyWorkDays && typeof src.bodyWorkDays === 'object') ? { ...src.bodyWorkDays } : { ...base.bodyWorkDays },
+      neck: {
+        level: Math.max(1, Math.min(6, Math.round(Number(src.neck?.level || base.neck.level || 1)) || 1)),
+        days: (src.neck?.days && typeof src.neck.days === 'object') ? { ...src.neck.days } : { ...base.neck.days }
+      },
       face: {
         product: String(src.face?.product || base.face.product || 'Acretin 0.025%'),
         startDate: /^\d{4}-\d{2}-\d{2}$/.test(String(src.face?.startDate || '')) ? src.face.startDate : base.face.startDate,
@@ -111,12 +119,143 @@
     activeSubIdx: 0,
     showInlineVideo: false,
     faceGuideOpen: false,
+    neckGuideOpen: false,
+    neckCopyNotice: '',
+    // Body Work block timer
     timerRunning: false,
     timerRem: 180,
     timerInterval: null,
     breathTick: 0,
+    // Neck Tempo Pacer + Rest timer
+    neckPacerRunning: false,
+    neckPacerMode: 'tempo', // 'tempo' | 'rest'
+    neckPacerTick: 0,
+    neckPacerRep: 1,
+    neckPacerRestRem: 60,
+    neckPacerLastPhase: '',
+    neckPacerInterval: null,
     audioCtx: null
   };
+
+  const NECK_LADDER = [
+    {
+      level: 1,
+      name: 'Groove & Base Tempo',
+      tempo: '2-1-4',
+      lift: 2,
+      pause: 1,
+      lower: 4,
+      sets: 2,
+      reps: 15,
+      repRange: '12–15',
+      loadKg: 0,
+      loadLabel: 'Bodyweight (0 kg)',
+      unlockRule: '3 clean sessions at 2×15 (2-1-4) across all 4 directions',
+      summary: 'Build tendon tolerance and clean chin-tuck alignment in gravity positions.'
+    },
+    {
+      level: 2,
+      name: 'Pause & Volume Build',
+      tempo: '2-2-4',
+      lift: 2,
+      pause: 2,
+      lower: 4,
+      sets: 3,
+      reps: 15,
+      repRange: '12–15',
+      loadKg: 0,
+      loadLabel: 'Bodyweight (0 kg)',
+      unlockRule: '3 clean sessions at 3×15 (2-2-4) across all 4 directions',
+      summary: 'Add a 3rd working set and hold a strict 2-second peak pause at top.'
+    },
+    {
+      level: 3,
+      name: 'Slow Eccentric (6s Lower)',
+      tempo: '2-2-6',
+      lift: 2,
+      pause: 2,
+      lower: 6,
+      sets: 3,
+      reps: 15,
+      repRange: '12–15',
+      loadKg: 0,
+      loadLabel: 'Bodyweight (0 kg)',
+      unlockRule: '3 clean sessions at 3×15 (2-2-6) — 10s per rep under tension',
+      summary: 'Lengthen every lowering phase to a full 6 seconds before touching external weight.'
+    },
+    {
+      level: 4,
+      name: 'First External Load (~1 kg)',
+      tempo: '2-1-4',
+      lift: 2,
+      pause: 1,
+      lower: 4,
+      sets: 3,
+      reps: 12,
+      repRange: '10–12',
+      loadKg: 1,
+      loadLabel: '~1 kg (Towel / Backpack)',
+      unlockRule: '3 clean sessions at 3×12 with ~1 kg load at 2-1-4 tempo',
+      summary: 'Fold a bath towel over a 1L bottle or light backpack (~1 kg) held gently in place.'
+    },
+    {
+      level: 5,
+      name: 'Loaded Slow Eccentric (~1 kg)',
+      tempo: '2-2-6',
+      lift: 2,
+      pause: 2,
+      lower: 6,
+      sets: 3,
+      reps: 15,
+      repRange: '12–15',
+      loadKg: 1,
+      loadLabel: '~1 kg (Towel / Backpack)',
+      unlockRule: '3 clean sessions at 3×15 with ~1 kg at full 2-2-6 tempo',
+      summary: 'Combine ~1 kg external load with a brutal 6-second controlled eccentric.'
+    },
+    {
+      level: 6,
+      name: 'Heavy Armor (~2–3 kg)',
+      tempo: '2-2-6',
+      lift: 2,
+      pause: 2,
+      lower: 6,
+      sets: 3,
+      reps: 15,
+      repRange: '12–15',
+      loadKg: 2.5,
+      loadLabel: '~2–3 kg (Towel / Backpack)',
+      unlockRule: 'Mastery tier — add +0.5–1 kg every 3–4 weeks while keeping smooth tempo',
+      summary: 'Dense neck thickness & resilience while keeping jaw completely soft.'
+    }
+  ];
+
+  const NECK_DIRECTIONS = [
+    {
+      id: 'flexion',
+      label: 'Flexion',
+      pos: 'Supine (on back)',
+      cue: 'Head off bed edge. Tuck chin slightly first, curl chin toward sternum — never jut chin up.'
+    },
+    {
+      id: 'extension',
+      label: 'Extension',
+      pos: 'Prone (face down)',
+      cue: 'Head off bed edge. Lift back of head smoothly to neutral/slight extension — never jam neck back.'
+    },
+    {
+      id: 'side_l',
+      label: 'Side Bend (L)',
+      pos: 'Right side-lying',
+      cue: 'Head suspended cleanly. Draw LEFT ear straight toward left shoulder without twisting nose.'
+    },
+    {
+      id: 'side_r',
+      label: 'Side Bend (R)',
+      pos: 'Left side-lying',
+      cue: 'Head suspended cleanly. Draw RIGHT ear straight toward right shoulder — keep jaw loose.'
+    }
+  ];
 
   function getBodyBlocks() {
     const isDayA = ritualsState.data.dayMode !== 'B';
@@ -128,7 +267,7 @@
       timeLabel: '3 min',
       seconds: 180,
       prop: 'Floor or 2 Book Stacks',
-      title: 'Day A Armor: Floor L-Sit Holds (+ Neck Ladder)',
+      title: 'Day A Armor: Floor L-Sit Holds',
       corrects: 'Anterior core sag (APT) & shoulder elevation',
       builds: 'Straight-arm scapular depression & deep core compression',
       subMoves: [
@@ -140,17 +279,17 @@
           focus: 'Elbows locked, push shoulders hard down away from ears; tuck → 1-leg → full.'
         },
         {
-          name: '4-Way Neck Ref (WhatsApp)',
+          name: '4-Way Neck Form Ref',
           vid: 'KFV01Ieas4g',
           channel: 'LPS Athletic',
           videoTitle: 'How to 4 Way Manual Neck',
-          focus: 'Already tracked via your 3×/wk WhatsApp neck ladder — keep teeth apart (soft jaw).'
+          focus: 'Track your 3×/wk 6-level gravity Neck Ladder in the dedicated section right below.'
         }
       ],
       cues: [
         'Floor L-Sit: Hands beside hips on floor or two equal book stacks, elbows LOCKED, push shoulders hard DOWN away from ears.',
         'Progress foot-assisted tuck → full knee tuck → 1-leg → 90° straight-leg L-sit; accumulate 45–60s total.',
-        'Neck ladder runs separately 3×/wk on your WhatsApp bot (tempo 2s/1-2s/4-6s, teeth apart).'
+        'Run the dedicated 6-Level Neck Training Ladder below 3×/wk on non-consecutive days.'
       ],
       dosage: '3 min (accumulate 45–60s crisp L-sit holds). Off-gym days priority.',
       guardrail: 'Never let shoulders shrug toward ears or clench teeth while holding compression.'
@@ -417,6 +556,308 @@
     }
 
     return { weekNum, daysSince, phaseLabel, targetPerWeek, cadenceText, last7, acretinLast7, todayEntry, tonightCue };
+  }
+
+  // ---- Neck Training 6-Level Ladder Logic ----
+  function getNeckLevelObj(levelNum) {
+    const idx = Math.max(1, Math.min(6, Math.round(Number(levelNum || 1)) || 1)) - 1;
+    return NECK_LADDER[idx] || NECK_LADDER[0];
+  }
+
+  function computeNeckMeta() {
+    const neck = ritualsState.data.neck || { level: 1, days: {} };
+    const levelObj = getNeckLevelObj(neck.level);
+    const daysMap = neck.days || {};
+    const todayKey = cairoDayKey(0);
+
+    const last7 = [];
+    for (let i = -6; i <= 0; i++) {
+      const key = cairoDayKey(i);
+      const dObj = new Date(`${key}T12:00:00+02:00`);
+      const entry = daysMap[key];
+      const dirs = Array.isArray(entry?.dirs) ? entry.dirs : [];
+      const done = !!(entry?.completed || dirs.length >= 4);
+      const partial = !done && dirs.length > 0;
+      last7.push({
+        key,
+        shortDay: DAY_NAMES[dObj.getDay()],
+        isToday: i === 0,
+        done,
+        partial,
+        dirCount: dirs.length,
+        level: entry?.level || levelObj.level
+      });
+    }
+
+    const sessionsLast7 = last7.filter(d => d.done).length;
+    const yesterday = last7[last7.length - 2];
+    const todayRaw = daysMap[todayKey] || null;
+    const todayDirs = new Set(Array.isArray(todayRaw?.dirs) ? todayRaw.dirs : []);
+    const todayComplete = !!(todayRaw?.completed || todayDirs.size >= 4);
+
+    // Count completed sessions logged at current level (or higher) toward 3-session unlock
+    const sessionsAtLevel = Object.values(daysMap).filter(
+      (d) => d && (d.completed || (Array.isArray(d.dirs) && d.dirs.length >= 4)) && Number(d.level || 1) === levelObj.level
+    ).length;
+    const readyToAdvance = levelObj.level < 6 && sessionsAtLevel >= 3;
+
+    let todayCue = 'Today: Neck session ready (3×/wk)';
+    if (todayComplete) {
+      todayCue = `Completed today • L${todayRaw?.level || levelObj.level} (${todayRaw?.sets || levelObj.sets}×${todayRaw?.reps || levelObj.reps} @ ${todayRaw?.tempo || levelObj.tempo})`;
+    } else if (todayDirs.size > 0) {
+      todayCue = `In progress: ${todayDirs.size}/4 directions logged today`;
+    } else if (yesterday && yesterday.done) {
+      todayCue = 'Suggested: Recovery day (trained yesterday — aim 48h rest)';
+    } else if (sessionsLast7 >= 3) {
+      todayCue = 'Weekly 3/3 target hit — recovery day';
+    }
+
+    const activeSets = Number(todayRaw?.sets || levelObj.sets);
+    const activeReps = Number(todayRaw?.reps || levelObj.reps);
+    const activeLoad = todayRaw?.loadKg != null ? Number(todayRaw.loadKg) : levelObj.loadKg;
+
+    return {
+      levelObj,
+      sessionsAtLevel,
+      readyToAdvance,
+      last7,
+      sessionsLast7,
+      todayDirs,
+      todayComplete,
+      todayCue,
+      activeSets,
+      activeReps,
+      activeLoad
+    };
+  }
+
+  function stopNeckPacer() {
+    ritualsState.neckPacerRunning = false;
+    if (ritualsState.neckPacerInterval) {
+      clearInterval(ritualsState.neckPacerInterval);
+      ritualsState.neckPacerInterval = null;
+    }
+  }
+
+  function updateNeckPacerDom() {
+    const phaseEl = document.getElementById('neck-pacer-phase');
+    const repEl = document.getElementById('neck-pacer-rep');
+    const barEl = document.getElementById('neck-pacer-bar');
+    const btnEl = document.getElementById('neck-pacer-start');
+    if (!phaseEl) return;
+
+    const meta = computeNeckMeta();
+    const lv = meta.levelObj;
+
+    if (ritualsState.neckPacerMode === 'rest') {
+      const rem = Math.max(0, Math.ceil(ritualsState.neckPacerRestRem));
+      phaseEl.textContent = rem > 0 ? `REST • ${rem}s` : 'REST DONE — NEXT SET';
+      phaseEl.style.color = 'var(--hud-optimal)';
+      if (repEl) repEl.textContent = '60s between sets';
+      if (barEl) barEl.style.width = `${Math.max(0, Math.min(100, ((60 - rem) / 60) * 100))}%`;
+      if (btnEl) btnEl.textContent = ritualsState.neckPacerRunning ? 'PAUSE' : 'START TEMPO';
+      return;
+    }
+
+    const cycleLen = lv.lift + lv.pause + lv.lower;
+    if (!ritualsState.neckPacerRunning && ritualsState.neckPacerTick === 0) {
+      phaseEl.textContent = `TEMPO ${lv.tempo} (${lv.lift}s LIFT · ${lv.pause}s PAUSE · ${lv.lower}s LOWER)`;
+      phaseEl.style.color = 'var(--hud-violet)';
+      if (repEl) repEl.textContent = `Rep 0 / ${meta.activeReps}`;
+      if (barEl) barEl.style.width = '0%';
+      if (btnEl) btnEl.textContent = 'START TEMPO';
+      return;
+    }
+
+    const t = ritualsState.neckPacerTick % cycleLen;
+    let label = '';
+    let color = 'var(--hud-violet)';
+    if (t < lv.lift) {
+      label = `LIFT SMOOTH (${Math.ceil(lv.lift - t)}s)`;
+      color = 'var(--hud-violet)';
+    } else if (t < lv.lift + lv.pause) {
+      label = `PAUSE AT TOP (${Math.ceil(lv.lift + lv.pause - t)}s)`;
+      color = 'var(--hud-optimal)';
+    } else {
+      label = `LOWER SLOW (${Math.ceil(cycleLen - t)}s)`;
+      color = 'var(--text-main)';
+    }
+
+    phaseEl.textContent = label;
+    phaseEl.style.color = color;
+    if (repEl) repEl.textContent = `Rep ${ritualsState.neckPacerRep} / ${meta.activeReps}`;
+    if (barEl) barEl.style.width = `${Math.min(100, (t / cycleLen) * 100)}%`;
+    if (btnEl) btnEl.textContent = ritualsState.neckPacerRunning ? 'PAUSE' : 'RESUME';
+  }
+
+  function toggleNeckPacer() {
+    if (ritualsState.neckPacerRunning && ritualsState.neckPacerMode === 'tempo') {
+      stopNeckPacer();
+      updateNeckPacerDom();
+      return;
+    }
+    stopNeckPacer();
+    ritualsState.neckPacerMode = 'tempo';
+    ritualsState.neckPacerRunning = true;
+    if (ritualsState.neckPacerTick === 0) {
+      ritualsState.neckPacerRep = 1;
+      ritualsState.neckPacerLastPhase = 'lift';
+      playChime(740, 0.1);
+    }
+    const meta = computeNeckMeta();
+    const lv = meta.levelObj;
+    const cycleLen = lv.lift + lv.pause + lv.lower;
+    const targetReps = meta.activeReps;
+
+    ritualsState.neckPacerInterval = setInterval(() => {
+      ritualsState.neckPacerTick += 0.25;
+      const repIndex = Math.floor(ritualsState.neckPacerTick / cycleLen) + 1;
+      if (repIndex > targetReps) {
+        stopNeckPacer();
+        ritualsState.neckPacerTick = 0;
+        ritualsState.neckPacerRep = targetReps;
+        playChime(880, 0.26);
+        updateNeckPacerDom();
+        return;
+      }
+      ritualsState.neckPacerRep = repIndex;
+      const t = ritualsState.neckPacerTick % cycleLen;
+      const phase = t < lv.lift ? 'lift' : (t < lv.lift + lv.pause ? 'pause' : 'lower');
+      if (phase !== ritualsState.neckPacerLastPhase) {
+        ritualsState.neckPacerLastPhase = phase;
+        if (phase === 'lift') playChime(740, 0.09);
+        else if (phase === 'pause') playChime(580, 0.07);
+        else playChime(430, 0.09);
+      }
+      updateNeckPacerDom();
+    }, 250);
+    updateNeckPacerDom();
+  }
+
+  function startNeckRest() {
+    stopNeckPacer();
+    ritualsState.neckPacerMode = 'rest';
+    ritualsState.neckPacerRestRem = 60;
+    ritualsState.neckPacerRunning = true;
+    playChime(520, 0.09);
+    ritualsState.neckPacerInterval = setInterval(() => {
+      ritualsState.neckPacerRestRem -= 0.25;
+      if (ritualsState.neckPacerRestRem <= 0) {
+        ritualsState.neckPacerRestRem = 0;
+        stopNeckPacer();
+        playChime(860, 0.26);
+      }
+      updateNeckPacerDom();
+    }, 250);
+    updateNeckPacerDom();
+  }
+
+  function resetNeckPacer() {
+    stopNeckPacer();
+    ritualsState.neckPacerMode = 'tempo';
+    ritualsState.neckPacerTick = 0;
+    ritualsState.neckPacerRep = 1;
+    ritualsState.neckPacerRestRem = 60;
+    ritualsState.neckPacerLastPhase = '';
+    updateNeckPacerDom();
+  }
+
+  function setNeckLevel(levelNum) {
+    const clean = Math.max(1, Math.min(6, Math.round(Number(levelNum || 1)) || 1));
+    if (!ritualsState.data.neck) ritualsState.data.neck = { level: 1, days: {} };
+    ritualsState.data.neck.level = clean;
+    resetNeckPacer();
+    queueSaveRituals();
+    renderRitualsView();
+  }
+
+  function ensureTodayNeckEntry() {
+    const key = cairoDayKey(0);
+    if (!ritualsState.data.neck) ritualsState.data.neck = { level: 1, days: {} };
+    if (!ritualsState.data.neck.days) ritualsState.data.neck.days = {};
+    const lv = getNeckLevelObj(ritualsState.data.neck.level);
+    if (!ritualsState.data.neck.days[key]) {
+      ritualsState.data.neck.days[key] = {
+        dirs: [],
+        level: lv.level,
+        sets: lv.sets,
+        reps: lv.reps,
+        tempo: lv.tempo,
+        loadKg: lv.loadKg,
+        completed: false,
+        updatedAt: new Date().toISOString()
+      };
+    }
+    return { key, entry: ritualsState.data.neck.days[key], lv };
+  }
+
+  function toggleNeckDir(dirId) {
+    const { key, entry, lv } = ensureTodayNeckEntry();
+    const set = new Set(Array.isArray(entry.dirs) ? entry.dirs : []);
+    if (set.has(dirId)) set.delete(dirId);
+    else set.add(dirId);
+    entry.dirs = [...set];
+    entry.level = lv.level;
+    entry.tempo = lv.tempo;
+    entry.completed = entry.dirs.length >= 4;
+    entry.updatedAt = new Date().toISOString();
+    if (entry.dirs.length === 0) {
+      delete ritualsState.data.neck.days[key];
+    }
+    queueSaveRituals();
+    renderRitualsView();
+  }
+
+  function toggleNeckCompleteToday() {
+    const { key, entry, lv } = ensureTodayNeckEntry();
+    const allDirs = NECK_DIRECTIONS.map(d => d.id);
+    if (entry.completed || (entry.dirs || []).length >= 4) {
+      delete ritualsState.data.neck.days[key];
+    } else {
+      entry.dirs = allDirs;
+      entry.level = lv.level;
+      entry.tempo = lv.tempo;
+      entry.completed = true;
+      entry.updatedAt = new Date().toISOString();
+    }
+    queueSaveRituals();
+    renderRitualsView();
+  }
+
+  function updateNeckTodayField(field, rawVal) {
+    const { entry, lv } = ensureTodayNeckEntry();
+    if (field === 'sets') entry.sets = Math.max(1, Math.min(6, parseInt(rawVal, 10) || lv.sets));
+    if (field === 'reps') entry.reps = Math.max(1, Math.min(40, parseInt(rawVal, 10) || lv.reps));
+    if (field === 'loadKg') entry.loadKg = Math.max(0, Math.min(20, Number(rawVal) || 0));
+    entry.level = lv.level;
+    entry.tempo = lv.tempo;
+    entry.updatedAt = new Date().toISOString();
+    queueSaveRituals();
+    updateNeckPacerDom();
+  }
+
+  function toggleNeckGuide() {
+    ritualsState.neckGuideOpen = !ritualsState.neckGuideOpen;
+    renderRitualsView();
+  }
+
+  async function copyNeckWhatsappLog() {
+    const meta = computeNeckMeta();
+    const lv = meta.levelObj;
+    const dirsText = meta.todayDirs.size === 4 || meta.todayDirs.size === 0
+      ? 'Flex+Ext+Side L/R'
+      : NECK_DIRECTIONS.filter(d => meta.todayDirs.has(d.id)).map(d => d.label).join('+');
+    const logLine = `Neck L${lv.level} (${lv.name}) | ${meta.activeSets}x${meta.activeReps} @ ${lv.tempo} | ${meta.activeLoad}kg | ${dirsText}`;
+    try {
+      await navigator.clipboard.writeText(logLine);
+      ritualsState.neckCopyNotice = 'Copied!';
+      renderRitualsView();
+      setTimeout(() => {
+        ritualsState.neckCopyNotice = '';
+        const btn = document.getElementById('neck-copy-btn');
+        if (btn) btn.textContent = 'Copy Log';
+      }, 1800);
+    } catch {}
   }
 
   // ---- Server Sync ----
@@ -810,10 +1251,14 @@
     const doneSet = getTodayBodyDoneSet();
     const bodyDone = blocks.filter(b => doneSet.has(b.id)).length;
     const faceMeta = computeFaceRampMeta();
+    const neckMeta = computeNeckMeta();
     return {
       bodyDone,
       bodyTotal: blocks.length,
       gymDay: isGymDayToday(),
+      neckLevel: neckMeta.levelObj.level,
+      neckWeek: neckMeta.sessionsLast7,
+      neckDoneToday: neckMeta.todayComplete,
       amSpf: !!faceMeta.todayEntry.amSpf,
       pmFace: faceMeta.todayEntry.pm || '',
       faceTonightCue: faceMeta.tonightCue
@@ -881,6 +1326,7 @@
 
     const dailyBlocks = blocks.filter(b => b.daily);
     const doneCount = dailyBlocks.filter(b => doneSet.has(b.id)).length;
+    const neckMeta = computeNeckMeta();
     const faceMeta = computeFaceRampMeta();
     const coreRituals = renderCoreRitualsCardInnerHTML();
 
@@ -1020,7 +1466,150 @@
         </div>
       </section>
 
-      <!-- SECTION 2: FACE RITUAL — ACRETIN 0.025% -->
+      <!-- SECTION 3: NECK TRAINING LADDER (6-LEVEL HOME PROGRAM, 3×/WK) -->
+      <section class="cockpit-card stack stack-md">
+        <div class="row flex-wrap" style="justify-content: space-between; align-items: center; gap: 10px;">
+          <div class="stack" style="gap: 3px;">
+            <div class="row flex-wrap" style="gap: 8px; align-items: center;">
+              <span class="axis-section-overline">Neck Training Ladder • 3× / Week</span>
+              <span class="badge badge-accent font-mono">LEVEL ${neckMeta.levelObj.level} / 6 • ${escapeRitualHtml(neckMeta.levelObj.tempo)}</span>
+              <span class="badge ${neckMeta.sessionsLast7 >= 3 ? 'badge-optimal' : 'badge-cyan'} font-mono">${neckMeta.sessionsLast7}/3 THIS WK</span>
+            </div>
+            <div class="text-sm text-muted">
+              <strong class="text-main">${escapeRitualHtml(neckMeta.levelObj.name)}</strong> • ${escapeRitualHtml(neckMeta.levelObj.loadLabel)} • ${escapeRitualHtml(neckMeta.todayCue)}
+            </div>
+          </div>
+          <div class="row flex-wrap" style="gap: 6px; align-items: center;">
+            ${neckMeta.readyToAdvance ? `
+              <button type="button" class="tactical-btn tactical-btn-sm tactical-btn-primary" onclick="window.axisRituals.setNeckLevel(${neckMeta.levelObj.level + 1})">Advance → L${neckMeta.levelObj.level + 1}</button>
+            ` : ''}
+            <button id="neck-copy-btn" type="button" class="tactical-btn tactical-btn-sm" onclick="window.axisRituals.copyNeckLog()">${ritualsState.neckCopyNotice || 'Copy Log'}</button>
+            <button type="button" class="tactical-btn tactical-btn-sm" onclick="window.axisRituals.toggleNeckGuide()">${ritualsState.neckGuideOpen ? 'Hide Ladder' : '6-Level Ladder'}</button>
+          </div>
+        </div>
+
+        <!-- 6-Level Progression Strip -->
+        <div class="neck-level-strip">
+          ${NECK_LADDER.map((lv) => {
+            const isActive = lv.level === neckMeta.levelObj.level;
+            const isPast = lv.level < neckMeta.levelObj.level;
+            return `
+              <button
+                type="button"
+                class="neck-level-pill ${isActive ? 'is-active' : ''} ${isPast ? 'is-past' : ''}"
+                onclick="window.axisRituals.setNeckLevel(${lv.level})"
+                title="${escapeRitualHtml(`L${lv.level}: ${lv.name} — ${lv.sets}×${lv.repRange} @ ${lv.tempo}, ${lv.loadLabel}`)}"
+              >
+                <span class="font-mono" style="font-size: 0.72rem; font-weight: 700;">L${lv.level}</span>
+                <span class="font-mono" style="font-size: 0.62rem; opacity: 0.85;">${lv.tempo}</span>
+                <span style="font-size: 0.62rem; opacity: 0.72;">${lv.loadKg === 0 ? 'BW' : `${lv.loadKg}kg`}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+
+        <!-- Live Tempo Pacer + Session Prescription -->
+        <div class="neck-pacer-bar">
+          <div class="stack" style="gap: 6px; flex: 1; min-width: 220px;">
+            <div class="row" style="justify-content: space-between; align-items: center; gap: 10px;">
+              <span id="neck-pacer-phase" class="font-mono" style="font-size: 0.8rem; font-weight: 700; color: var(--hud-violet);">
+                TEMPO ${neckMeta.levelObj.tempo} (${neckMeta.levelObj.lift}s LIFT · ${neckMeta.levelObj.pause}s PAUSE · ${neckMeta.levelObj.lower}s LOWER)
+              </span>
+              <span id="neck-pacer-rep" class="font-mono text-muted" style="font-size: 0.72rem;">Rep 0 / ${neckMeta.activeReps}</span>
+            </div>
+            <div class="neck-pacer-track">
+              <div id="neck-pacer-bar" class="neck-pacer-fill"></div>
+            </div>
+          </div>
+          <div class="row flex-wrap" style="gap: 6px; align-items: center;">
+            <button id="neck-pacer-start" type="button" class="tactical-btn tactical-btn-sm tactical-btn-primary" onclick="window.axisRituals.toggleNeckPacer()">START TEMPO</button>
+            <button type="button" class="tactical-btn tactical-btn-sm" onclick="window.axisRituals.startNeckRest()">60s REST</button>
+            <button type="button" class="tactical-btn tactical-btn-sm" onclick="window.axisRituals.resetNeckPacer()">RESET</button>
+          </div>
+        </div>
+
+        <!-- 4-Direction Gravity Check-In Tiles -->
+        <div class="grid grid-cols-1 md-grid-cols-4" style="gap: 10px;">
+          ${NECK_DIRECTIONS.map((dir) => {
+            const checked = neckMeta.todayDirs.has(dir.id);
+            return `
+              <button type="button" class="ritual-face-toggle ${checked ? 'is-on' : ''}" onclick="window.axisRituals.toggleNeckDir('${dir.id}')">
+                <div class="row" style="justify-content: space-between; width: 100%; align-items: center;">
+                  <span class="font-mono text-sm" style="color: var(--hud-violet);">${escapeRitualHtml(dir.label.toUpperCase())}</span>
+                  <span class="font-mono text-sm" style="color: ${checked ? 'var(--hud-optimal)' : 'var(--text-muted)'}; font-weight: 700;">${checked ? '✓ DONE' : 'TAP'}</span>
+                </div>
+                <div class="text-main" style="font-weight: 600; font-size: 0.84rem; text-align: left;">${escapeRitualHtml(dir.pos)}</div>
+                <div class="text-sm text-muted" style="text-align: left; line-height: 1.4;">${escapeRitualHtml(dir.cue)}</div>
+              </button>
+            `;
+          }).join('')}
+        </div>
+
+        <!-- Compact Inline Sets / Reps / Load + Quick Complete -->
+        <div class="neck-log-row">
+          <div class="row flex-wrap" style="gap: 10px; align-items: center;">
+            <label class="row text-sm text-muted font-mono" style="gap: 5px; align-items: center;">
+              <span>Sets</span>
+              <input type="number" min="1" max="6" class="tactical-input neck-mini-num" value="${neckMeta.activeSets}" onchange="window.axisRituals.updateNeckField('sets', this.value)" />
+            </label>
+            <label class="row text-sm text-muted font-mono" style="gap: 5px; align-items: center;">
+              <span>Reps</span>
+              <input type="number" min="1" max="40" class="tactical-input neck-mini-num" value="${neckMeta.activeReps}" onchange="window.axisRituals.updateNeckField('reps', this.value)" />
+            </label>
+            <label class="row text-sm text-muted font-mono" style="gap: 5px; align-items: center;">
+              <span>Load (kg)</span>
+              <input type="number" min="0" max="20" step="0.5" class="tactical-input neck-mini-num" value="${neckMeta.activeLoad}" onchange="window.axisRituals.updateNeckField('loadKg', this.value)" />
+            </label>
+            <span class="font-mono text-muted" style="font-size: 0.7rem;">
+              L${neckMeta.levelObj.level} unlock: ${Math.min(3, neckMeta.sessionsAtLevel)}/3 sessions
+            </span>
+          </div>
+          <button
+            type="button"
+            class="tactical-btn tactical-btn-sm ${neckMeta.todayComplete ? 'active' : 'tactical-btn-primary'}"
+            onclick="window.axisRituals.toggleNeckComplete()"
+          >${neckMeta.todayComplete ? '✓ Logged Today' : 'Complete All 4'}</button>
+        </div>
+
+        <!-- 7-Day Neck Cadence Strip -->
+        <div class="ritual-week-strip">
+          ${neckMeta.last7.map((d) => `
+            <div class="ritual-day-pill ${d.isToday ? 'is-today' : ''}">
+              <span class="font-mono" style="font-size: 0.68rem; color: var(--text-muted);">${d.shortDay}</span>
+              <span class="font-mono" style="font-size: 0.72rem; font-weight: 700; color: ${d.done ? 'var(--hud-optimal)' : d.partial ? 'var(--hud-violet)' : 'var(--text-muted)'};">
+                ${d.done ? `L${d.level} ✓` : d.partial ? `${d.dirCount}/4` : '—'}
+              </span>
+            </div>
+          `).join('')}
+        </div>
+
+        ${ritualsState.neckGuideOpen ? `
+          <div class="grid grid-cols-1 md-grid-cols-2" style="gap: 10px; padding-top: 8px; border-top: 1px solid var(--line-soft);">
+            <div class="ritual-meta-box">
+              <span class="axis-section-overline" style="color: var(--hud-violet);">Full 6-Level Progression</span>
+              <ul class="ritual-cue-list">
+                ${NECK_LADDER.map((lv) => `
+                  <li><strong>L${lv.level} (${escapeRitualHtml(lv.name)}):</strong> ${lv.sets}×${lv.repRange} @ <code>${lv.tempo}</code> • ${escapeRitualHtml(lv.loadLabel)}</li>
+                `).join('')}
+              </ul>
+            </div>
+            <div class="ritual-meta-box stack" style="gap: 8px; justify-content: space-between;">
+              <div>
+                <span class="axis-section-overline" style="color: var(--hud-critical);">Jaw &amp; Spine Guardrails</span>
+                <ul class="ritual-cue-list">
+                  <li><strong>Teeth slightly apart, tongue on palate</strong> — never clench your jaw while lifting.</li>
+                  <li><strong>48h recovery:</strong> run 3 non-consecutive days/week (e.g. Sun / Tue / Thu or Mon / Wed / Fri).</li>
+                  <li>Move smoothly through controlled range — zero jerking, zero sharp pain or dizziness.</li>
+                  <li>Only add ~1 kg (L4) after mastering full 6-second lowers at Level 3.</li>
+                </ul>
+              </div>
+              <div class="text-sm text-muted">Active goal: <strong class="text-main">${escapeRitualHtml(neckMeta.levelObj.unlockRule)}</strong></div>
+            </div>
+          </div>
+        ` : ''}
+      </section>
+
+      <!-- SECTION 4: FACE RITUAL — ACRETIN 0.025% -->
       <section class="cockpit-card stack stack-md">
         <div class="row flex-wrap" style="justify-content: space-between; align-items: center; gap: 10px;">
           <div class="stack" style="gap: 3px;">
@@ -1149,6 +1738,15 @@
     setFaceStart: setFaceStartDate,
     toggleAzelaic: toggleFaceAzelaic,
     toggleFaceGuide,
+    setNeckLevel,
+    toggleNeckDir,
+    toggleNeckComplete: toggleNeckCompleteToday,
+    updateNeckField: updateNeckTodayField,
+    toggleNeckPacer,
+    startNeckRest,
+    resetNeckPacer,
+    toggleNeckGuide,
+    copyNeckLog: copyNeckWhatsappLog,
     addCoreRitual: handleQuickRitualAdd,
     syncCoreRituals: syncCoreRitualsSection,
     getSummary: getRitualsSummary
