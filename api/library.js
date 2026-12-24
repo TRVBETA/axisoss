@@ -1,5 +1,6 @@
 import { isAuthenticatedRequest } from '../lib/axisAuth.js';
 import { supabaseHeaders, supabaseRequest } from '../lib/supabaseServer.js';
+import { runReaderAiAssist } from '../lib/readerAiServer.js';
 
 const BUCKET = 'axis_files';
 const MAX_BOOK_BYTES = 100 * 1024 * 1024; // 100 MB hard cap on upload
@@ -269,6 +270,20 @@ export default async function handler(req, res) {
           }
           throw err;
         }
+      }
+
+      if (action === 'ai-assist') {
+        const mode = ['translate', 'explain', 'keypoint', 'ask'].includes(String(req.body?.mode || ''))
+          ? String(req.body.mode)
+          : 'translate';
+        const text = String(req.body?.text || '').trim();
+        const targetLang = String(req.body?.targetLang || 'ar').trim().toLowerCase();
+        const question = String(req.body?.question || '').trim();
+        const bookTitle = String(req.body?.bookTitle || '').trim();
+        const speed = req.body?.speed === 'groq' ? 'groq' : 'auto';
+        if (!text) return res.status(400).json({ ok: false, error: 'SELECTED TEXT REQUIRED' });
+        const result = await runReaderAiAssist({ mode, text, targetLang, question, bookTitle, speed });
+        return res.status(200).json({ ok: true, ...result });
       }
 
       if (action === 'delete') {

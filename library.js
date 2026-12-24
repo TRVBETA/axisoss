@@ -177,6 +177,16 @@ let tacticalLibraryState = {
   noteDraft: '',
   pendingQuote: null, // { quote, color, page, pct, locLabel, cfi, cfiRange, rects }
   activeSelection: null, // transient selection for floating toolbar
+  // Fast Reader AI (Translate + Ask)
+  aiOpen: false,
+  aiLoading: false,
+  aiMode: 'translate', // 'translate' | 'explain' | 'keypoint' | 'ask'
+  aiTargetLang: ['ar', 'arz', 'en', 'fr'].includes(savedReaderPrefs.aiTargetLang) ? savedReaderPrefs.aiTargetLang : 'ar',
+  aiSpeed: savedReaderPrefs.aiSpeed === 'groq' ? 'groq' : 'auto',
+  aiContext: null, // snapshot of activeSelection
+  aiResult: null, // { answer, nuance, provider, model, latencyMs, cached }
+  aiError: '',
+  aiQuestion: '',
   // Upload draft
   activeExtractedCover: null,
   draftTitle: '',
@@ -197,6 +207,7 @@ let libraryFullscreen = false;
 let epubProgressTimer = null;
 let axisEpubReadyPromise = null;
 let axisPdfReadyPromise = null;
+const readerAiCache = new Map();
 
 function persistReaderPrefs() {
   try {
@@ -205,7 +216,9 @@ function persistReaderPrefs() {
       contrast: tacticalLibraryState.contrastLevel,
       brightness: tacticalLibraryState.brightnessLevel,
       fontSize: tacticalLibraryState.epubFontSize,
-      pdfZoom: tacticalLibraryState.pdfZoom
+      pdfZoom: tacticalLibraryState.pdfZoom,
+      aiTargetLang: tacticalLibraryState.aiTargetLang,
+      aiSpeed: tacticalLibraryState.aiSpeed
     }));
   } catch {}
 }
@@ -372,14 +385,22 @@ function handleReaderGlobalClick(e) {
       hideSelectionToolbar();
     }
   }
+  const aiPop = document.getElementById('rd-ai-popover');
+  if (tacticalLibraryState.aiOpen && aiPop && !aiPop.contains(e.target) && !selBar?.contains(e.target)) {
+    closeReaderAiPopover();
+  }
 }
 
 function handleLibraryKeydown(e) {
   if (!tacticalLibraryState.activeBookId) return;
   const tag = (e.target?.tagName || '').toLowerCase();
-  if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') {
+    if (e.key === 'Escape' && tacticalLibraryState.aiOpen) closeReaderAiPopover();
+    return;
+  }
   if (e.key === 'Escape') {
-    if (tacticalLibraryState.displayMenuOpen) toggleDisplayPopover(false);
+    if (tacticalLibraryState.aiOpen) closeReaderAiPopover();
+    else if (tacticalLibraryState.displayMenuOpen) toggleDisplayPopover(false);
     else if (tacticalLibraryState.tocOpen) toggleEpubToc(false);
     else closeTrueInlineReader();
     return;
@@ -885,9 +906,15 @@ function renderReaderModalHTML() {
               `).join('')}
             </div>
             <span class="rd-sel-divider"></span>
+            <button type="button" class="rd-sel-action rd-sel-ai" onmousedown="event.preventDefault()" onclick="openReaderAiFromSelection('translate')">Translate</button>
+            <button type="button" class="rd-sel-action" onmousedown="event.preventDefault()" onclick="openReaderAiFromSelection('ask')">Ask</button>
+            <span class="rd-sel-divider"></span>
             <button type="button" class="rd-sel-action" onmousedown="event.preventDefault()" onclick="attachActiveSelectionToNote()">+ Note</button>
             <button type="button" class="rd-sel-action" onmousedown="event.preventDefault()" onclick="copyActiveSelectionText()">Copy</button>
           </div>
+
+          <!-- Fast Inline Reader AI Popover (Translate + Ask) -->
+          <div id="rd-ai-popover" class="rd-ai-popover" hidden></div>
 
           <!-- Right Reading Notes & Highlights Sidebar -->
           <aside id="rd-notes-sidebar" class="rd-notes-sidebar ${tacticalLibraryState.notesOpen ? 'is-open' : ''}">
@@ -1229,6 +1256,7 @@ function hideSelectionToolbar() {
 }
 
 function handlePdfTextSelectionUp() {
+  if (tacticalLibraryState.aiOpen) return;
   const sel = window.getSelection();
   const stage = document.getElementById('rd-pdf-stage');
   const textLayer = document.getElementById('axis-pdf-text-layer');
@@ -1347,6 +1375,266 @@ async function copyActiveSelectionText() {
   hideSelectionToolbar();
 }
 
+// =========================================================================
+// FAST READER AI (INSTANT TRANSLATE + ASK ON SELECTED TEXT)
+// =========================================================================
+function openReaderAiFromSelection(initialMode = 'translate') {
+  const selData = tacticalLibraryState.activeSelection;
+  if (!selData?.quote) return;
+  tacticalLibraryState.aiContext = {
+    type: selData.type,
+    quote: selData.quote.slice(0, 2200),
+    page: selData.page ?? null,
+    pct: selData.pct ?? null,
+    locLabel: selData.locLabel || getCurrentNoteLocationLabel(),
+    cfi: selData.cfiRange || selData.cfi || null,
+    cfiRange: selData.cfiRange || null,
+    rects: selData.rects || []
+  };
+  tacticalLibraryState.aiOpen = true;
+  tacticalLibraryState.aiMode = initialMode === 'ask' ? 'ask' : 'translate';
+  tacticalLibraryState.aiResult = null;
+  tacticalLibraryState.aiError = '';
+  tacticalLibraryState.aiQuestion = '';
+  hideSelectionToolbar();
+  try { window.getSelection()?.removeAllRanges(); } catch {}
+  renderReaderAiPopoverDom();
+
+  if (initialMode === 'translate') {
+    runInlineReaderAi('translate');
+  } else {
+    setTimeout(() => document.getElementById('rd-ai-q-input')?.focus(), 40);
+  }
+}
+
+function closeReaderAiPopover() {
+  tacticalLibraryState.aiOpen = false;
+  tacticalLibraryState.aiLoading = false;
+  const pop = document.getElementById('rd-ai-popover');
+  if (pop) {
+    pop.hidden = true;
+    pop.innerHTML = '';
+  }
+}
+
+function setReaderAiTargetLang(lang) {
+  if (!['ar', 'arz', 'en', 'fr'].includes(lang)) return;
+  tacticalLibraryState.aiTargetLang = lang;
+  persistReaderPrefs();
+  if (tacticalLibraryState.aiContext) {
+    runInlineReaderAi(tacticalLibraryState.aiMode === 'ask' ? 'translate' : tacticalLibraryState.aiMode);
+  }
+}
+
+function toggleReaderAiSpeed() {
+  tacticalLibraryState.aiSpeed = tacticalLibraryState.aiSpeed === 'groq' ? 'auto' : 'groq';
+  persistReaderPrefs();
+  renderReaderAiPopoverDom();
+}
+
+async function runInlineReaderAi(mode = 'translate', customQuestion = '') {
+  const ctx = tacticalLibraryState.aiContext;
+  if (!ctx?.quote) return;
+  const activeBook = tacticalLibraryState.books.find((b) => b.id === tacticalLibraryState.activeBookId);
+  const lang = tacticalLibraryState.aiTargetLang || 'ar';
+  const speed = tacticalLibraryState.aiSpeed || 'auto';
+  const q = String(customQuestion || tacticalLibraryState.aiQuestion || '').trim();
+
+  tacticalLibraryState.aiMode = mode;
+  tacticalLibraryState.aiError = '';
+
+  const cacheKey = `${mode}|${lang}|${speed}|${q}|${ctx.quote}`;
+  if (readerAiCache.has(cacheKey)) {
+    tacticalLibraryState.aiLoading = false;
+    tacticalLibraryState.aiResult = { ...readerAiCache.get(cacheKey), cached: true };
+    renderReaderAiPopoverDom();
+    return;
+  }
+
+  tacticalLibraryState.aiLoading = true;
+  tacticalLibraryState.aiResult = null;
+  renderReaderAiPopoverDom();
+
+  try {
+    const resp = await fetch('/api/library', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'ai-assist',
+        mode,
+        text: ctx.quote,
+        targetLang: lang,
+        question: q,
+        bookTitle: activeBook?.title || '',
+        speed
+      })
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.ok || !data.answer) {
+      throw new Error(data.error || `AI request failed (HTTP ${resp.status})`);
+    }
+    const payload = {
+      answer: String(data.answer || '').trim(),
+      nuance: String(data.nuance || '').trim(),
+      provider: data.provider || 'ai',
+      model: data.model || '',
+      latencyMs: Number(data.latencyMs || 0),
+      cached: false
+    };
+    readerAiCache.set(cacheKey, payload);
+    if (readerAiCache.size > 60) {
+      const firstKey = readerAiCache.keys().next().value;
+      readerAiCache.delete(firstKey);
+    }
+    tacticalLibraryState.aiResult = payload;
+  } catch (err) {
+    tacticalLibraryState.aiError = err?.message || 'Could not reach Reader AI';
+  } finally {
+    tacticalLibraryState.aiLoading = false;
+    renderReaderAiPopoverDom();
+  }
+}
+
+function handleReaderAiQuestionSubmit(e) {
+  e.preventDefault();
+  const input = document.getElementById('rd-ai-q-input');
+  const q = String(input?.value || tacticalLibraryState.aiQuestion || '').trim();
+  if (!q) return;
+  tacticalLibraryState.aiQuestion = q;
+  runInlineReaderAi('ask', q);
+}
+
+function saveReaderAiToNotes() {
+  const ctx = tacticalLibraryState.aiContext;
+  const res = tacticalLibraryState.aiResult;
+  const bookId = tacticalLibraryState.activeBookId;
+  if (!ctx || !res?.answer || !bookId) return;
+
+  const noteBody = res.nuance ? `${res.answer}\n${res.nuance}` : res.answer;
+  const entry = {
+    id: `hl-${Date.now().toString(36)}`,
+    kind: 'highlight',
+    quote: ctx.quote.slice(0, 1500),
+    text: noteBody.slice(0, 2000),
+    color: 'sand',
+    locLabel: ctx.locLabel || getCurrentNoteLocationLabel(),
+    page: ctx.page ?? null,
+    pct: ctx.pct ?? null,
+    cfi: ctx.cfiRange || ctx.cfi || null,
+    cfiRange: ctx.cfiRange || null,
+    rects: ctx.rects || [],
+    createdAt: new Date().toISOString()
+  };
+
+  if (!Array.isArray(tacticalLibraryState.notesByBook[bookId])) {
+    tacticalLibraryState.notesByBook[bookId] = [];
+  }
+  tacticalLibraryState.notesByBook[bookId].unshift(entry);
+  persistNotesLocal();
+
+  if (ctx.type === 'pdf' && entry.rects.length) {
+    renderPdfHighlightsOverlay(tacticalLibraryState.pdfPageNum);
+  } else if (ctx.type === 'epub' && entry.cfiRange) {
+    applySingleEpubHighlight(entry);
+  }
+
+  refreshNotesSidebarDom();
+  renderCompletionRailMarkers();
+  syncBookNotesToServer(bookId);
+  updateLibraryReaderStatus('Saved translation to Notes & Highlights');
+  closeReaderAiPopover();
+}
+
+async function copyReaderAiAnswer() {
+  const res = tacticalLibraryState.aiResult;
+  if (!res?.answer) return;
+  const out = res.nuance ? `${res.answer}\n${res.nuance}` : res.answer;
+  try {
+    await navigator.clipboard.writeText(out);
+    updateLibraryReaderStatus('Copied AI answer');
+  } catch {}
+}
+
+function renderReaderAiPopoverDom() {
+  const pop = document.getElementById('rd-ai-popover');
+  if (!pop) return;
+  if (!tacticalLibraryState.aiOpen || !tacticalLibraryState.aiContext) {
+    pop.hidden = true;
+    pop.innerHTML = '';
+    return;
+  }
+
+  const ctx = tacticalLibraryState.aiContext;
+  const res = tacticalLibraryState.aiResult;
+  const lang = tacticalLibraryState.aiTargetLang || 'ar';
+  const isRtl = (lang === 'ar' || lang === 'arz') && tacticalLibraryState.aiMode !== 'ask';
+  const speedLabel = tacticalLibraryState.aiSpeed === 'groq' ? '⚡ Groq' : '⚡ Flash';
+  const providerTag = res
+    ? `${res.cached ? 'Cached' : (res.provider === 'groq' ? 'Groq' : 'Flash-Lite')} · ${res.cached ? '0ms' : `${Math.max(1, Math.round(res.latencyMs))}ms`}`
+    : '';
+
+  pop.hidden = false;
+  pop.innerHTML = `
+    <div class="rd-ai-head">
+      <div class="row" style="gap: 6px; align-items: center;">
+        <span class="rd-ai-title">Reader AI</span>
+        <div class="rd-ai-langs">
+          <button type="button" class="rd-ai-lang ${lang === 'ar' ? 'is-active' : ''}" onclick="setReaderAiTargetLang('ar')">العربية</button>
+          <button type="button" class="rd-ai-lang ${lang === 'arz' ? 'is-active' : ''}" onclick="setReaderAiTargetLang('arz')">مصري</button>
+          <button type="button" class="rd-ai-lang ${lang === 'en' ? 'is-active' : ''}" onclick="setReaderAiTargetLang('en')">EN</button>
+          <button type="button" class="rd-ai-lang ${lang === 'fr' ? 'is-active' : ''}" onclick="setReaderAiTargetLang('fr')">FR</button>
+        </div>
+      </div>
+      <div class="row" style="gap: 6px; align-items: center;">
+        <button type="button" class="rd-ai-speed-btn" onclick="toggleReaderAiSpeed()" title="Toggle Flash-Lite vs Groq Instant">${speedLabel}</button>
+        <button type="button" class="rd-note-del" onclick="closeReaderAiPopover()" aria-label="Close">×</button>
+      </div>
+    </div>
+
+    <div class="rd-ai-source">“${escapeLibraryHtml(ctx.quote.slice(0, 180))}${ctx.quote.length > 180 ? '…' : ''}”</div>
+
+    <div class="rd-ai-chips">
+      <button type="button" class="rd-ai-chip ${tacticalLibraryState.aiMode === 'translate' ? 'is-active' : ''}" onclick="runInlineReaderAi('translate')">Translate</button>
+      <button type="button" class="rd-ai-chip ${tacticalLibraryState.aiMode === 'explain' ? 'is-active' : ''}" onclick="runInlineReaderAi('explain')">Explain</button>
+      <button type="button" class="rd-ai-chip ${tacticalLibraryState.aiMode === 'keypoint' ? 'is-active' : ''}" onclick="runInlineReaderAi('keypoint')">Key Point</button>
+    </div>
+
+    <div class="rd-ai-body">
+      ${tacticalLibraryState.aiLoading ? `
+        <div class="rd-ai-loading font-mono">${tacticalLibraryState.aiMode === 'translate' ? 'Translating…' : 'Thinking…'}</div>
+      ` : tacticalLibraryState.aiError ? `
+        <div class="rd-ai-error">${escapeLibraryHtml(tacticalLibraryState.aiError)}</div>
+      ` : res ? `
+        <div class="rd-ai-answer" dir="${isRtl ? 'rtl' : 'auto'}">${escapeLibraryHtml(res.answer)}</div>
+        ${res.nuance ? `<div class="rd-ai-nuance" dir="${isRtl ? 'rtl' : 'auto'}">${escapeLibraryHtml(res.nuance)}</div>` : ''}
+      ` : `
+        <div class="text-sm text-muted">Pick Translate, Explain, Key Point, or ask a quick question below.</div>
+      `}
+    </div>
+
+    <form onsubmit="handleReaderAiQuestionSubmit(event)" class="rd-ai-ask-form">
+      <input
+        id="rd-ai-q-input"
+        type="text"
+        class="rd-ai-ask-input"
+        placeholder="Ask about this passage…"
+        value="${escapeLibraryHtml(tacticalLibraryState.aiQuestion)}"
+        oninput="tacticalLibraryState.aiQuestion = this.value"
+      />
+      <button type="submit" class="rd-ghost-btn">Ask</button>
+    </form>
+
+    <div class="rd-ai-foot">
+      <span class="font-mono text-muted" style="font-size: 0.64rem;">${escapeLibraryHtml(providerTag)}</span>
+      <div class="row" style="gap: 6px;">
+        ${res ? `<button type="button" class="rd-ghost-btn" onclick="copyReaderAiAnswer()">Copy</button>` : ''}
+        ${res ? `<button type="button" class="tactical-btn tactical-btn-sm tactical-btn-primary" onclick="saveReaderAiToNotes()">+ Save to Notes</button>` : ''}
+      </div>
+    </div>
+  `;
+}
+
 function clearPendingQuote() {
   tacticalLibraryState.pendingQuote = null;
   renderPendingQuotePreviewDom();
@@ -1436,7 +1724,7 @@ function renderReadingNotesListHTML(bookId) {
           <button type="button" class="rd-note-del" onclick="deleteReadingNote('${note.id}')" aria-label="Delete item">×</button>
         </div>
         ${hasQuote ? `<blockquote class="rd-note-quote">“${escapeLibraryHtml(note.quote)}”</blockquote>` : ''}
-        ${hasText ? `<div class="rd-note-body">${escapeLibraryHtml(note.text)}</div>` : ''}
+        ${hasText ? `<div class="rd-note-body" dir="auto">${escapeLibraryHtml(note.text)}</div>` : ''}
       </div>
     `;
   }).join('');
@@ -2140,6 +2428,9 @@ function closeTrueInlineReader() {
   tacticalLibraryState.readerType = null;
   tacticalLibraryState.tocOpen = false;
   tacticalLibraryState.displayMenuOpen = false;
+  tacticalLibraryState.aiOpen = false;
+  tacticalLibraryState.aiContext = null;
+  tacticalLibraryState.aiResult = null;
   tacticalLibraryState.pendingQuote = null;
   tacticalLibraryState.activeSelection = null;
   tacticalLibraryState.epubToc = [];
@@ -2183,6 +2474,9 @@ async function executeTrueInlineReader(bookId) {
   tacticalLibraryState.readerType = book.type;
   tacticalLibraryState.tocOpen = false;
   tacticalLibraryState.displayMenuOpen = false;
+  tacticalLibraryState.aiOpen = false;
+  tacticalLibraryState.aiContext = null;
+  tacticalLibraryState.aiResult = null;
   tacticalLibraryState.pendingQuote = null;
   tacticalLibraryState.activeSelection = null;
   tacticalLibraryState.epubToc = [];

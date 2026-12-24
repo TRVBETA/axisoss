@@ -10,11 +10,11 @@
 // install+precache, so each deploy ships atomically fresh files (no
 // index-new/scripts-stale mismatch window). The activate handler below
 // deletes the old cache automatically.
-const AXIS_SW_CACHE = 'axis-shell-v70-readest-pro';
+const AXIS_SW_CACHE = 'axis-shell-v71-reader-translate';
 const AXIS_SHELL = [
   '/',
   '/index.html',
-  '/styles.css?v=70',
+  '/styles.css?v=71',
   '/auth.js',
   '/idle.js',
   '/slider.js',
@@ -25,7 +25,7 @@ const AXIS_SHELL = [
   '/rituals.js?v=67',
   '/sleep.js',
   '/music.js',
-  '/library.js?v=70',
+  '/library.js?v=71',
   '/vendor/jszip.min.js',
   '/vendor/epub.min.js',
   '/vendor/pdf.min.js',
