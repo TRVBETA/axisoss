@@ -230,14 +230,31 @@ export default async function handler(req, res) {
         const id = String(req.body?.id || '').trim();
         if (!id) return res.status(400).json({ ok: false, error: 'BOOK ID REQUIRED' });
         const rawNotes = Array.isArray(req.body?.notes) ? req.body.notes : [];
-        const cleanNotes = rawNotes.slice(0, 200).map((n) => ({
-          id: String(n?.id || `note-${Date.now()}`).slice(0, 64),
-          text: String(n?.text || '').trim().slice(0, 2000),
-          locLabel: String(n?.locLabel || '').trim().slice(0, 80),
-          page: n?.page != null ? Number(n.page) : null,
-          cfi: typeof n?.cfi === 'string' ? n.cfi.slice(0, 2048) : null,
-          createdAt: n?.createdAt || new Date().toISOString()
-        })).filter((n) => n.text.length > 0);
+        const allowedColors = new Set(['sand', 'sage', 'amber', 'rose']);
+        const cleanNotes = rawNotes.slice(0, 300).map((n) => {
+          const rects = Array.isArray(n?.rects)
+            ? n.rects.slice(0, 60).map((r) => ({
+              x: Math.max(0, Math.min(1, Number(r?.x || 0))),
+              y: Math.max(0, Math.min(1, Number(r?.y || 0))),
+              w: Math.max(0, Math.min(1, Number(r?.w || 0))),
+              h: Math.max(0, Math.min(1, Number(r?.h || 0)))
+            })).filter((r) => r.w > 0 && r.h > 0)
+            : [];
+          return {
+            id: String(n?.id || `note-${Date.now()}`).slice(0, 64),
+            kind: n?.kind === 'highlight' ? 'highlight' : 'note',
+            quote: String(n?.quote || '').trim().slice(0, 1500),
+            text: String(n?.text || '').trim().slice(0, 2000),
+            color: allowedColors.has(String(n?.color || '')) ? String(n.color) : 'sand',
+            locLabel: String(n?.locLabel || '').trim().slice(0, 80),
+            page: n?.page != null ? Number(n.page) : null,
+            pct: n?.pct != null ? Math.max(0, Math.min(100, Number(n.pct))) : null,
+            cfi: typeof n?.cfi === 'string' ? n.cfi.slice(0, 2048) : null,
+            cfiRange: typeof n?.cfiRange === 'string' ? n.cfiRange.slice(0, 2048) : null,
+            rects,
+            createdAt: n?.createdAt || new Date().toISOString()
+          };
+        }).filter((n) => n.text.length > 0 || n.quote.length > 0);
         try {
           const rows = await supabaseRequest('library_notes?on_conflict=book_id', {
             method: 'POST',

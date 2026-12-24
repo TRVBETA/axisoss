@@ -1,15 +1,31 @@
 /* ------------------------------------------
-   AXIS // library.js (v69 — Readest Edition)
-   - Minimalist Readest-style Cover Bookshelf Grid
-   - Custom PDF.js HiDPI canvas reader (no Chrome PDF chrome!) + page-1 cover extraction
-   - Bundled JSZip + EPUB.js reader with TOC drawer, CFI resume & swipe
-   - Distraction-free VOID / SEPIA / LIGHT themes for BOTH EPUB and PDF
-   - Live Reading Notes Sidebar with clickable page/CFI deep-links + Markdown export
-   - Direct-to-Supabase Storage uploads/downloads (up to 100 MB) + V4 reading score link
+   AXIS // library.js (v70 — Readest Pro Edition)
+   - Minimalist Readest-style Cover Bookshelf Grid with crisp completion bars
+   - Explicit-only Finish toggle (never auto-finishes when scrolling/flipping!)
+   - Custom PDF.js HiDPI canvas + selectable Text Layer + persistent Highlights
+   - Bundled JSZip + EPUB.js reader with TOC drawer, CFI resume & persistent Highlights
+   - Display & Contrast Popover: Void / Obsidian / Sepia / Light + Contrast & Brightness tuning
+   - Floating Selection Bar (4 Highlight Colors, + Note with Quote, Copy)
+   - Live Notes & Highlights Sidebar with All/Highlights/Notes filter + deep-links + MD export
+   - Interactive Readest Completion Rail with plotted highlight/note markers
    ------------------------------------------ */
 
 let idbDatabase = null;
 window.axisPendingLibraryMutation = false;
+
+const HL_COLORS = {
+  sand: { label: 'Sand', hex: '#c89c64', fill: 'rgba(200, 156, 100, 0.36)', border: '#c89c64' },
+  sage: { label: 'Sage', hex: '#95b887', fill: 'rgba(149, 184, 135, 0.34)', border: '#95b887' },
+  amber: { label: 'Amber', hex: '#e8b658', fill: 'rgba(232, 182, 88, 0.36)', border: '#e8b658' },
+  rose: { label: 'Rose', hex: '#d87a84', fill: 'rgba(216, 122, 132, 0.34)', border: '#d87a84' }
+};
+
+const CONTRAST_PRESETS = {
+  soft: { label: 'Soft', contrast: 88, brightness: 94 },
+  balanced: { label: 'Balanced', contrast: 100, brightness: 100 },
+  crisp: { label: 'Crisp', contrast: 124, brightness: 102 },
+  boost: { label: 'Ink Boost', contrast: 148, brightness: 104 }
+};
 
 function initLibraryIndexedDB() {
   return new Promise((resolve, reject) => {
@@ -110,7 +126,7 @@ function safeParseLibraryLocal(key, fallback) {
   }
 }
 
-const LIBRARY_PREFS_KEY = 'axis_library_reader_prefs_v2';
+const LIBRARY_PREFS_KEY = 'axis_library_reader_prefs_v3';
 const LIBRARY_NOTES_KEY = 'axis_library_notes_v1';
 const savedReaderPrefs = safeParseLibraryLocal(LIBRARY_PREFS_KEY, {});
 
@@ -119,6 +135,7 @@ let tacticalLibraryState = {
   coverMap: {},
   notesByBook: safeParseLibraryLocal(LIBRARY_NOTES_KEY, {}),
   filter: 'active', // 'active' | 'done' | 'all'
+  notesFilter: 'all', // 'all' | 'highlight' | 'note'
   uploadModalOpen: false,
   editingBookId: null,
   activeBookId: null,
@@ -137,18 +154,29 @@ let tacticalLibraryState = {
   pdfFitWidth: true,
   pdfRendering: false,
   pdfPendingPage: null,
+  pdfTextRenderTask: null,
   pdfDataUri: null,
   pdfBlobUrl: '',
-  // Reader chrome state
-  tocOpen: false,
-  notesOpen: false,
-  noteDraft: '',
-  currentTheme: ['axis_dark', 'axis_sepia', 'axis_light'].includes(savedReaderPrefs.theme)
+  // Display & Contrast prefs
+  currentTheme: ['axis_dark', 'axis_oled', 'axis_sepia', 'axis_light'].includes(savedReaderPrefs.theme)
     ? savedReaderPrefs.theme
     : 'axis_dark',
+  contrastLevel: Number(savedReaderPrefs.contrast) >= 75 && Number(savedReaderPrefs.contrast) <= 165
+    ? Math.round(Number(savedReaderPrefs.contrast))
+    : 100,
+  brightnessLevel: Number(savedReaderPrefs.brightness) >= 75 && Number(savedReaderPrefs.brightness) <= 120
+    ? Math.round(Number(savedReaderPrefs.brightness))
+    : 100,
   epubFontSize: Number(savedReaderPrefs.fontSize) >= 80 && Number(savedReaderPrefs.fontSize) <= 180
     ? Number(savedReaderPrefs.fontSize)
     : 105,
+  // Reader chrome state
+  tocOpen: false,
+  notesOpen: false,
+  displayMenuOpen: false,
+  noteDraft: '',
+  pendingQuote: null, // { quote, color, page, pct, locLabel, cfi, cfiRange, rects }
+  activeSelection: null, // transient selection for floating toolbar
   // Upload draft
   activeExtractedCover: null,
   draftTitle: '',
@@ -174,6 +202,8 @@ function persistReaderPrefs() {
   try {
     localStorage.setItem(LIBRARY_PREFS_KEY, JSON.stringify({
       theme: tacticalLibraryState.currentTheme,
+      contrast: tacticalLibraryState.contrastLevel,
+      brightness: tacticalLibraryState.brightnessLevel,
       fontSize: tacticalLibraryState.epubFontSize,
       pdfZoom: tacticalLibraryState.pdfZoom
     }));
@@ -319,7 +349,29 @@ async function initLibrary() {
   await loadLibraryFromServer({ silent: true });
 
   document.addEventListener('keydown', handleLibraryKeydown);
+  document.addEventListener('mousedown', handleReaderGlobalClick);
+  document.addEventListener('mouseup', () => {
+    if (tacticalLibraryState.activeBookId && tacticalLibraryState.readerType === 'pdf') {
+      setTimeout(handlePdfTextSelectionUp, 20);
+    }
+  });
   window.addEventListener('resize', handleLibraryWindowResize);
+}
+
+function handleReaderGlobalClick(e) {
+  if (!tacticalLibraryState.activeBookId) return;
+  const pop = document.getElementById('rd-display-popover');
+  const btn = document.getElementById('rd-display-toggle-btn');
+  if (tacticalLibraryState.displayMenuOpen && pop && !pop.contains(e.target) && !btn?.contains(e.target)) {
+    toggleDisplayPopover(false);
+  }
+  const selBar = document.getElementById('rd-selection-bar');
+  if (selBar && !selBar.hidden && !selBar.contains(e.target)) {
+    const stage = document.getElementById('rd-pdf-stage');
+    if (!stage || !stage.contains(e.target)) {
+      hideSelectionToolbar();
+    }
+  }
 }
 
 function handleLibraryKeydown(e) {
@@ -327,7 +379,8 @@ function handleLibraryKeydown(e) {
   const tag = (e.target?.tagName || '').toLowerCase();
   if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
   if (e.key === 'Escape') {
-    if (tacticalLibraryState.tocOpen) toggleEpubToc(false);
+    if (tacticalLibraryState.displayMenuOpen) toggleDisplayPopover(false);
+    else if (tacticalLibraryState.tocOpen) toggleEpubToc(false);
     else closeTrueInlineReader();
     return;
   }
@@ -364,15 +417,14 @@ function resizeEpubRenditionSafely() {
   }
 }
 
+// Explicit-only Finished! Scrolling or flipping to the last page NEVER moves a book to Finished automatically.
 function isBookFinished(book) {
-  const total = Math.max(1, Number(book.totalPages || 100));
-  const curr = Math.max(0, Number(book.currPage || 0));
-  return curr >= total || book.carryForward === false;
+  return book?.carryForward === false;
 }
 
 function bookProgressPercent(book) {
-  const total = Math.max(1, Number(book.totalPages || 100));
-  const curr = Math.max(0, Number(book.currPage || 0));
+  const total = Math.max(1, Number(book?.totalPages || 100));
+  const curr = Math.max(0, Number(book?.currPage || 0));
   return Math.min(100, Math.round((curr / total) * 100));
 }
 
@@ -483,14 +535,14 @@ function renderLibraryView() {
 
 function renderEmptyLibraryHTML(totalCount) {
   const msg = totalCount === 0
-    ? 'Drop an EPUB or PDF onto your shelf. Covers, reading position, and notes sync across devices.'
+    ? 'Drop an EPUB or PDF onto your shelf. Covers, highlights, notes, and exact reading position stay synced.'
     : tacticalLibraryState.filter === 'active'
-      ? 'Everything in your active shelf is finished. Add a new book or view Finished.'
-      : 'No finished books yet.';
+      ? 'No books currently on your Reading shelf. Add one or open Finished.'
+      : 'No books marked Finished yet. Mark a book done from inside the reader when you complete it.';
   return `
     <div class="cockpit-card stack text-center" style="padding: 64px 28px; justify-content: center; align-items: center; min-height: 280px; gap: 16px;">
       <div class="font-mono text-muted" style="font-size: 0.9rem; letter-spacing: 0.16em;">${totalCount === 0 ? 'YOUR SHELF IS QUIET' : 'EMPTY VIEW'}</div>
-      <div class="text-sm text-muted" style="max-width: 380px; line-height: 1.65;">${msg}</div>
+      <div class="text-sm text-muted" style="max-width: 400px; line-height: 1.65;">${msg}</div>
       <button type="button" class="tactical-btn tactical-btn-primary" onclick="toggleLibraryUploadModal(true)">+ Add First Book</button>
     </div>
   `;
@@ -500,13 +552,16 @@ function renderShelfBookCardHTML(book) {
   const pct = bookProgressPercent(book);
   const finished = isBookFinished(book);
   const cover = tacticalLibraryState.coverMap[book.id] || (String(book.coverUrl || '').startsWith('data:image/') ? book.coverUrl : null);
-  const notesCount = (tacticalLibraryState.notesByBook[book.id] || []).length;
+  const items = tacticalLibraryState.notesByBook[book.id] || [];
+  const notesCount = items.length;
   const isPdfPageMode = book.type === 'pdf' && Number(book.totalPages || 100) !== 100;
-  const metaLabel = finished
-    ? 'Done'
-    : isPdfPageMode
-      ? `p.${Math.round(Number(book.currPage || 0))}/${Math.round(Number(book.totalPages || 100))}`
-      : `${pct}%`;
+
+  let progressLabel = `${pct}%`;
+  if (finished) progressLabel = 'Finished ✓';
+  else if (pct === 0) progressLabel = 'New';
+  else if (isPdfPageMode) progressLabel = `p.${Math.round(Number(book.currPage || 0))}/${Math.round(Number(book.totalPages || 100))} · ${pct}%`;
+
+  const fillPct = finished ? 100 : pct;
 
   return `
     <article class="rd-book-tile ${finished ? 'is-done' : ''}">
@@ -524,18 +579,21 @@ function renderShelfBookCardHTML(book) {
           </div>
         `}
         <span class="rd-format-pill">${escapeLibraryHtml(String(book.type || '').toUpperCase())}</span>
-        ${notesCount > 0 ? `<span class="rd-notes-pill" title="${notesCount} notes">✎ ${notesCount}</span>` : ''}
+        ${notesCount > 0 ? `<span class="rd-notes-pill" title="${notesCount} notes & highlights">✎ ${notesCount}</span>` : ''}
         <button type="button" class="rd-more-btn" aria-label="Edit book" onclick="event.stopPropagation(); openEditBookModal('${book.id}')">⋯</button>
       </div>
 
       <div class="rd-book-meta" onclick="executeTrueInlineReader('${book.id}')">
         <div class="rd-book-title" title="${escapeLibraryHtml(book.title || 'Untitled')}">${escapeLibraryHtml(book.title || 'Untitled')}</div>
-        <div class="rd-book-sub">
-          <span class="rd-book-author">${escapeLibraryHtml(book.author || 'Unknown')}</span>
-          <span class="rd-book-pct">${metaLabel}</span>
-        </div>
-        <div class="rd-progress-track">
-          <div class="rd-progress-fill ${finished ? 'is-done' : ''}" style="width: ${pct}%;"></div>
+        <div class="rd-book-author">${escapeLibraryHtml(book.author || 'Unknown')}</div>
+        <div class="rd-card-progress">
+          <div class="rd-progress-track">
+            <div class="rd-progress-fill ${finished ? 'is-done' : ''}" style="width: ${fillPct}%;"></div>
+          </div>
+          <div class="rd-card-progress-meta">
+            <span class="rd-book-pct">${progressLabel}</span>
+            ${!finished && isPdfPageMode && Number(book.currPage || 0) > 0 ? `<span class="rd-book-left">${Math.max(0, Math.round(Number(book.totalPages) - Number(book.currPage)))} left</span>` : ''}
+          </div>
         </div>
       </div>
     </article>
@@ -546,7 +604,7 @@ function renderShelfBookCardHTML(book) {
 // PORTALS (Upload Modal, Edit Modal, Full Readest Reader — ALWAYS ABOVE HUD)
 // =========================================================================
 function renderLibraryPortals() {
-  renderReaderModalPortal();
+  renderReaderModalPortal(false);
   renderLibraryDialogPortal();
 }
 
@@ -618,7 +676,7 @@ function renderLibraryDialogPortal() {
 
             <label class="row text-sm text-muted cursor-pointer" style="gap: 8px; align-items: center;">
               <input type="checkbox" id="lib-auto-carry" checked />
-              <span>Keep in Reading shelf until finished</span>
+              <span>Keep in Reading shelf until I mark it Finished</span>
             </label>
 
             <button type="submit" class="tactical-btn tactical-btn-primary w-full" style="justify-content: center; height: 44px;" id="lib-commit-btn" ${tacticalLibraryState.isUploading ? 'disabled' : ''}>
@@ -681,7 +739,7 @@ function openEditBookModal(bookId) {
 }
 
 // =========================================================================
-// READEST-STYLE READER PORTAL (EPUB + CUSTOM PDF.JS + NOTES SIDEBAR)
+// READEST-STYLE READER PORTAL (EPUB + CUSTOM PDF.JS + DISPLAY + HIGHLIGHTS)
 // =========================================================================
 function renderReaderModalPortal(forceRebuild = false) {
   let portal = document.getElementById('axis-reader-portal');
@@ -699,6 +757,7 @@ function renderReaderModalPortal(forceRebuild = false) {
   }
   portal.dataset.bookId = String(tacticalLibraryState.activeBookId);
   portal.innerHTML = renderReaderModalHTML();
+  applyContrastVarsToDom();
 }
 
 function renderReaderModalHTML() {
@@ -706,7 +765,7 @@ function renderReaderModalHTML() {
   const activeBook = tacticalLibraryState.books.find((b) => b.id === tacticalLibraryState.activeBookId);
   if (!activeBook) return '';
   const isEpub = tacticalLibraryState.readerType === 'epub';
-  const pct = bookProgressPercent(activeBook);
+  const finished = isBookFinished(activeBook);
   const notes = tacticalLibraryState.notesByBook[activeBook.id] || [];
   const themeClass = `rd-theme-${tacticalLibraryState.currentTheme}`;
 
@@ -724,37 +783,83 @@ function renderReaderModalHTML() {
             </div>
           </div>
 
-          <div class="row flex-wrap" style="gap: 6px; align-items: center; justify-content: flex-end;">
-            <!-- Unified Reading Theme Dots (Works on BOTH EPUB & PDF!) -->
-            <div class="rd-theme-group" title="Reading surface theme">
-              <button data-axis-theme="axis_dark" type="button" class="rd-theme-dot rd-dot-dark ${tacticalLibraryState.currentTheme === 'axis_dark' ? 'is-active' : ''}" onclick="applyReaderTheme('axis_dark')" aria-label="Void dark theme"></button>
-              <button data-axis-theme="axis_sepia" type="button" class="rd-theme-dot rd-dot-sepia ${tacticalLibraryState.currentTheme === 'axis_sepia' ? 'is-active' : ''}" onclick="applyReaderTheme('axis_sepia')" aria-label="Sepia paper theme"></button>
-              <button data-axis-theme="axis_light" type="button" class="rd-theme-dot rd-dot-light ${tacticalLibraryState.currentTheme === 'axis_light' ? 'is-active' : ''}" onclick="applyReaderTheme('axis_light')" aria-label="Light paper theme"></button>
-            </div>
-
+          <div class="row flex-wrap" style="gap: 6px; align-items: center; justify-content: flex-end; position: relative;">
             ${isEpub ? `
-              <button type="button" class="rd-ghost-btn" onclick="scaleEPUBFontSize(-1)">A-</button>
-              <span id="axis-epub-font-label" class="font-mono text-muted" style="font-size: 0.7rem;">${tacticalLibraryState.epubFontSize}%</span>
-              <button type="button" class="rd-ghost-btn" onclick="scaleEPUBFontSize(1)">A+</button>
+              <button type="button" class="rd-ghost-btn" onclick="scaleEPUBFontSize(-1)" title="Smaller text">A-</button>
+              <span id="axis-epub-font-label" class="font-mono text-muted" style="font-size: 0.7rem; min-width: 34px; text-align: center;">${tacticalLibraryState.epubFontSize}%</span>
+              <button type="button" class="rd-ghost-btn" onclick="scaleEPUBFontSize(1)" title="Larger text">A+</button>
             ` : `
-              <button type="button" class="rd-ghost-btn" onclick="adjustPdfZoom(-0.15)">−</button>
-              <button type="button" class="rd-ghost-btn" onclick="resetPdfFit()">Fit</button>
-              <button type="button" class="rd-ghost-btn" onclick="adjustPdfZoom(0.15)">+</button>
-              <button type="button" class="rd-ghost-btn" onclick="openPdfInNewTab()" title="Open raw PDF in tab">↗</button>
+              <button type="button" class="rd-ghost-btn" onclick="adjustPdfZoom(-0.15)" title="Zoom out">−</button>
+              <button type="button" class="rd-ghost-btn" onclick="resetPdfFit()" title="Fit width">Fit</button>
+              <button type="button" class="rd-ghost-btn" onclick="adjustPdfZoom(0.15)" title="Zoom in">+</button>
+              <button type="button" class="rd-ghost-btn" onclick="openPdfInNewTab()" title="Open raw PDF in new tab">↗</button>
             `}
+
+            <!-- Display & Contrast Popover Trigger -->
+            <button id="rd-display-toggle-btn" type="button" class="rd-ghost-btn ${tacticalLibraryState.displayMenuOpen ? 'is-active' : ''}" onclick="toggleDisplayPopover()" title="Theme & Contrast options">
+              ◐ Display
+            </button>
 
             <button id="rd-notes-toggle-btn" type="button" class="rd-ghost-btn ${tacticalLibraryState.notesOpen ? 'is-active' : ''}" onclick="toggleReaderNotes()">
               Notes${notes.length ? ` (${notes.length})` : ''}
             </button>
             <button id="lib-fullscreen-btn" type="button" class="rd-ghost-btn" onclick="toggleReaderFullscreen()">${libraryFullscreen ? 'Exit Full' : 'Full'}</button>
+
+            <!-- Floating Display & Contrast Popover -->
+            <div id="rd-display-popover" class="rd-display-popover ${tacticalLibraryState.displayMenuOpen ? 'is-open' : ''}">
+              <div class="rd-pop-section">
+                <div class="rd-pop-label">Surface Theme</div>
+                <div class="rd-theme-pills">
+                  <button data-axis-theme="axis_dark" type="button" class="rd-theme-chip ${tacticalLibraryState.currentTheme === 'axis_dark' ? 'is-active' : ''}" onclick="applyReaderTheme('axis_dark')"><span class="rd-swatch rd-dot-dark"></span>Void</button>
+                  <button data-axis-theme="axis_oled" type="button" class="rd-theme-chip ${tacticalLibraryState.currentTheme === 'axis_oled' ? 'is-active' : ''}" onclick="applyReaderTheme('axis_oled')"><span class="rd-swatch rd-dot-oled"></span>Obsidian</button>
+                  <button data-axis-theme="axis_sepia" type="button" class="rd-theme-chip ${tacticalLibraryState.currentTheme === 'axis_sepia' ? 'is-active' : ''}" onclick="applyReaderTheme('axis_sepia')"><span class="rd-swatch rd-dot-sepia"></span>Sepia</button>
+                  <button data-axis-theme="axis_light" type="button" class="rd-theme-chip ${tacticalLibraryState.currentTheme === 'axis_light' ? 'is-active' : ''}" onclick="applyReaderTheme('axis_light')"><span class="rd-swatch rd-dot-light"></span>Light</button>
+                </div>
+              </div>
+
+              <div class="rd-pop-section">
+                <div class="rd-pop-label">Contrast Presets</div>
+                <div class="rd-contrast-presets">
+                  ${Object.entries(CONTRAST_PRESETS).map(([key, p]) => `
+                    <button
+                      type="button"
+                      data-contrast-preset="${key}"
+                      class="rd-preset-btn ${tacticalLibraryState.contrastLevel === p.contrast && tacticalLibraryState.brightnessLevel === p.brightness ? 'is-active' : ''}"
+                      onclick="applyContrastPreset('${key}')"
+                    >${p.label}</button>
+                  `).join('')}
+                </div>
+              </div>
+
+              <div class="rd-pop-section">
+                <div class="row" style="justify-content: space-between; align-items: center;">
+                  <span class="rd-pop-label" style="margin: 0;">Contrast</span>
+                  <span id="rd-contrast-val" class="font-mono" style="font-size: 0.7rem; color: var(--rd-accent);">${tacticalLibraryState.contrastLevel}%</span>
+                </div>
+                <input id="rd-contrast-slider" type="range" min="75" max="165" step="2" value="${tacticalLibraryState.contrastLevel}" class="rd-mini-slider" oninput="setReaderContrast(this.value)" />
+              </div>
+
+              <div class="rd-pop-section">
+                <div class="row" style="justify-content: space-between; align-items: center;">
+                  <span class="rd-pop-label" style="margin: 0;">Brightness</span>
+                  <span id="rd-brightness-val" class="font-mono" style="font-size: 0.7rem; color: var(--rd-accent);">${tacticalLibraryState.brightnessLevel}%</span>
+                </div>
+                <input id="rd-brightness-slider" type="range" min="75" max="120" step="1" value="${tacticalLibraryState.brightnessLevel}" class="rd-mini-slider" oninput="setReaderBrightness(this.value)" />
+              </div>
+
+              <div class="row" style="justify-content: space-between; align-items: center; padding-top: 4px; border-top: 1px solid var(--rd-border);">
+                <span class="font-mono" style="font-size: 0.64rem; color: var(--rd-muted);">Tip: Ink Boost sharpens faint PDFs</span>
+                <button type="button" class="rd-ghost-btn" onclick="resetReaderDisplay()">Reset</button>
+              </div>
+            </div>
           </div>
         </header>
 
-        <!-- Main Reading Stage: Left TOC Drawer + Center Reading Canvas + Right Notes Sidebar -->
+        <!-- Main Reading Stage: Left TOC Drawer + Center Reading Canvas + Right Notes & Highlights Sidebar -->
         <div class="rd-reader-workspace">
           <!-- Left Chapters Drawer (EPUB) -->
           <aside id="lib-toc-drawer" class="rd-toc-drawer ${tacticalLibraryState.tocOpen ? 'is-open' : ''}">
-            <div class="row" style="justify-content: space-between; align-items: center; padding-bottom: 10px; border-bottom: 1px solid var(--line-soft);">
+            <div class="row" style="justify-content: space-between; align-items: center; padding-bottom: 10px; border-bottom: 1px solid var(--rd-border);">
               <span class="axis-section-overline">Chapters</span>
               <button type="button" class="rd-ghost-btn" onclick="toggleEpubToc(false)">×</button>
             </div>
@@ -766,11 +871,29 @@ function renderReaderModalHTML() {
             <div class="font-mono text-muted" style="padding: 36px;">Opening book…</div>
           </div>
 
-          <!-- Right Reading Notes Sidebar (Readest Style) -->
+          <!-- Floating Text Selection & Highlight Bar -->
+          <div id="rd-selection-bar" class="rd-selection-bar" hidden>
+            <div class="row" style="gap: 6px; align-items: center;">
+              ${Object.entries(HL_COLORS).map(([key, c]) => `
+                <button
+                  type="button"
+                  class="rd-hl-dot rd-hl-dot-${key}"
+                  title="Highlight ${c.label}"
+                  onmousedown="event.preventDefault()"
+                  onclick="commitActiveSelectionHighlight('${key}')"
+                ></button>
+              `).join('')}
+            </div>
+            <span class="rd-sel-divider"></span>
+            <button type="button" class="rd-sel-action" onmousedown="event.preventDefault()" onclick="attachActiveSelectionToNote()">+ Note</button>
+            <button type="button" class="rd-sel-action" onmousedown="event.preventDefault()" onclick="copyActiveSelectionText()">Copy</button>
+          </div>
+
+          <!-- Right Reading Notes & Highlights Sidebar -->
           <aside id="rd-notes-sidebar" class="rd-notes-sidebar ${tacticalLibraryState.notesOpen ? 'is-open' : ''}">
             <div class="rd-notes-head">
               <div class="row" style="gap: 8px; align-items: center;">
-                <span class="axis-section-overline" style="color: var(--hud-violet);">Reading Notes</span>
+                <span class="axis-section-overline" style="color: var(--rd-accent);">Notes & Highlights</span>
                 <span id="rd-notes-count" class="font-mono text-muted" style="font-size: 0.7rem;">${notes.length}</span>
               </div>
               <div class="row" style="gap: 6px;">
@@ -779,16 +902,23 @@ function renderReaderModalHTML() {
               </div>
             </div>
 
+            <div class="rd-notes-filters">
+              <button type="button" data-notes-filter="all" class="rd-filter-pill ${tacticalLibraryState.notesFilter === 'all' ? 'is-active' : ''}" onclick="setNotesSidebarFilter('all')">All</button>
+              <button type="button" data-notes-filter="highlight" class="rd-filter-pill ${tacticalLibraryState.notesFilter === 'highlight' ? 'is-active' : ''}" onclick="setNotesSidebarFilter('highlight')">Highlights</button>
+              <button type="button" data-notes-filter="note" class="rd-filter-pill ${tacticalLibraryState.notesFilter === 'note' ? 'is-active' : ''}" onclick="setNotesSidebarFilter('note')">Notes</button>
+            </div>
+
             <form onsubmit="handleAddReadingNote(event)" class="rd-note-composer">
               <div class="row" style="justify-content: space-between; align-items: center;">
-                <span id="rd-note-loc-preview" class="font-mono" style="font-size: 0.68rem; color: var(--hud-violet);">${escapeLibraryHtml(getCurrentNoteLocationLabel())}</span>
+                <span id="rd-note-loc-preview" class="font-mono" style="font-size: 0.68rem; color: var(--rd-accent);">${escapeLibraryHtml(getCurrentNoteLocationLabel())}</span>
                 <span class="font-mono text-muted" style="font-size: 0.64rem;">Ctrl+Enter</span>
               </div>
+              <div id="rd-note-quote-box" class="rd-note-quote-preview" hidden></div>
               <textarea
                 id="rd-note-input"
                 class="rd-note-textarea"
                 rows="3"
-                placeholder="Write a quick note, quote, or insight while reading…"
+                placeholder="Write a note, or select text on the page to highlight…"
                 oninput="tacticalLibraryState.noteDraft = this.value"
                 onkeydown="if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); handleAddReadingNote(event); }"
               >${escapeLibraryHtml(tacticalLibraryState.noteDraft)}</textarea>
@@ -799,26 +929,41 @@ function renderReaderModalHTML() {
           </aside>
         </div>
 
-        <!-- Minimal Bottom Progress Footer -->
+        <!-- Elevated Readest Completion Footer -->
         <footer class="rd-reader-footer">
           <button type="button" class="rd-ghost-btn" onclick="navigateGenuineReader(-1)">← Prev</button>
 
-          <div class="row flex-1" style="gap: 10px; align-items: center; max-width: 520px;">
-            <span id="reader-pct-badge" class="font-mono" style="font-size: 0.74rem; color: var(--hud-violet); min-width: 54px; text-align: right;">
-              ${isEpub ? `${pct}%` : `p.${tacticalLibraryState.pdfPageNum}/${tacticalLibraryState.pdfNumPages}`}
-            </span>
-            <input
-              id="reader-progress-scrubber"
-              type="range"
-              min="${isEpub ? 0 : 1}"
-              max="${isEpub ? 100 : Math.max(1, tacticalLibraryState.pdfNumPages)}"
-              value="${isEpub ? pct : tacticalLibraryState.pdfPageNum}"
-              style="flex: 1; accent-color: var(--hud-violet);"
-              onchange="scrubReaderPosition(this.value)"
-            />
+          <div class="rd-completion-wrap">
+            <div class="rd-completion-head">
+              <span id="reader-pct-badge" class="rd-completion-primary font-mono"></span>
+              <span id="reader-left-badge" class="rd-completion-secondary font-mono"></span>
+            </div>
+            <div
+              id="rd-progress-rail"
+              class="rd-progress-rail"
+              onpointerdown="startCompletionRailScrub(event)"
+              onpointermove="hoverCompletionRail(event)"
+              onpointerleave="hideCompletionRailTooltip()"
+            >
+              <div class="rd-progress-rail-bg">
+                <div id="rd-progress-rail-fill" class="rd-progress-rail-fill"></div>
+              </div>
+              <div id="rd-progress-markers" class="rd-progress-markers"></div>
+              <div id="rd-progress-thumb" class="rd-progress-thumb"></div>
+              <div id="rd-progress-tooltip" class="rd-progress-tooltip" hidden></div>
+            </div>
           </div>
 
-          <button type="button" class="rd-ghost-btn" onclick="navigateGenuineReader(1)">Next →</button>
+          <div class="row" style="gap: 6px; align-items: center;">
+            <button
+              id="rd-finish-toggle-btn"
+              type="button"
+              class="rd-ghost-btn rd-finish-btn ${finished ? 'is-finished' : ''}"
+              onclick="toggleActiveBookFinished()"
+              title="Explicitly mark this book as Finished or back to Reading"
+            >${finished ? '✓ Finished' : 'Mark Done'}</button>
+            <button type="button" class="rd-ghost-btn" onclick="navigateGenuineReader(1)">Next →</button>
+          </div>
         </footer>
       </div>
     </div>
@@ -826,7 +971,418 @@ function renderReaderModalHTML() {
 }
 
 // =========================================================================
-// READING NOTES SIDEBAR LOGIC (DEEP-LINKS + SERVER SYNC + MARKDOWN EXPORT)
+// DISPLAY & CONTRAST ENGINE (LIVE FOR BOTH PDF & EPUB)
+// =========================================================================
+function toggleDisplayPopover(force) {
+  tacticalLibraryState.displayMenuOpen = typeof force === 'boolean' ? force : !tacticalLibraryState.displayMenuOpen;
+  const pop = document.getElementById('rd-display-popover');
+  const btn = document.getElementById('rd-display-toggle-btn');
+  if (pop) pop.classList.toggle('is-open', tacticalLibraryState.displayMenuOpen);
+  if (btn) btn.classList.toggle('is-active', tacticalLibraryState.displayMenuOpen);
+}
+
+function applyContrastVarsToDom() {
+  const win = document.querySelector('.rd-reader-window');
+  const vp = document.getElementById('true-reader-viewport-area');
+  const cRatio = (tacticalLibraryState.contrastLevel / 100).toFixed(2);
+  const bRatio = (tacticalLibraryState.brightnessLevel / 100).toFixed(2);
+  if (win) {
+    win.style.setProperty('--rd-user-contrast', cRatio);
+    win.style.setProperty('--rd-user-brightness', bRatio);
+  }
+  if (vp) {
+    vp.style.setProperty('--rd-user-contrast', cRatio);
+    vp.style.setProperty('--rd-user-brightness', bRatio);
+  }
+  const cVal = document.getElementById('rd-contrast-val');
+  const bVal = document.getElementById('rd-brightness-val');
+  const cSlider = document.getElementById('rd-contrast-slider');
+  const bSlider = document.getElementById('rd-brightness-slider');
+  if (cVal) cVal.textContent = `${tacticalLibraryState.contrastLevel}%`;
+  if (bVal) bVal.textContent = `${tacticalLibraryState.brightnessLevel}%`;
+  if (cSlider) cSlider.value = String(tacticalLibraryState.contrastLevel);
+  if (bSlider) bSlider.value = String(tacticalLibraryState.brightnessLevel);
+
+  document.querySelectorAll('[data-contrast-preset]').forEach((el) => {
+    const p = CONTRAST_PRESETS[el.getAttribute('data-contrast-preset')];
+    const match = p && p.contrast === tacticalLibraryState.contrastLevel && p.brightness === tacticalLibraryState.brightnessLevel;
+    el.classList.toggle('is-active', !!match);
+  });
+}
+
+function applyContrastPreset(presetKey) {
+  const p = CONTRAST_PRESETS[presetKey];
+  if (!p) return;
+  tacticalLibraryState.contrastLevel = p.contrast;
+  tacticalLibraryState.brightnessLevel = p.brightness;
+  persistReaderPrefs();
+  applyContrastVarsToDom();
+}
+
+function setReaderContrast(val) {
+  tacticalLibraryState.contrastLevel = Math.max(75, Math.min(165, Math.round(Number(val) || 100)));
+  persistReaderPrefs();
+  applyContrastVarsToDom();
+}
+
+function setReaderBrightness(val) {
+  tacticalLibraryState.brightnessLevel = Math.max(75, Math.min(120, Math.round(Number(val) || 100)));
+  persistReaderPrefs();
+  applyContrastVarsToDom();
+}
+
+function resetReaderDisplay() {
+  tacticalLibraryState.contrastLevel = 100;
+  tacticalLibraryState.brightnessLevel = 100;
+  persistReaderPrefs();
+  applyContrastVarsToDom();
+}
+
+function applyReaderTheme(themeName) {
+  if (!['axis_dark', 'axis_oled', 'axis_sepia', 'axis_light'].includes(themeName)) return;
+  tacticalLibraryState.currentTheme = themeName;
+  persistReaderPrefs();
+  if (tacticalLibraryState.epubRendition) {
+    tacticalLibraryState.epubRendition.themes.select(themeName);
+  }
+  const win = document.querySelector('.rd-reader-window');
+  const vp = document.getElementById('true-reader-viewport-area');
+  ['rd-theme-axis_dark', 'rd-theme-axis_oled', 'rd-theme-axis_sepia', 'rd-theme-axis_light'].forEach((cls) => {
+    win?.classList.remove(cls);
+    vp?.classList.remove(cls);
+  });
+  win?.classList.add(`rd-theme-${themeName}`);
+  vp?.classList.add(`rd-theme-${themeName}`);
+
+  document.querySelectorAll('[data-axis-theme]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.getAttribute('data-axis-theme') === themeName);
+  });
+  applyContrastVarsToDom();
+}
+
+function applyGenuineEPUBTheme(themeName) {
+  applyReaderTheme(themeName);
+}
+
+// =========================================================================
+// ELEVATED INTERACTIVE COMPLETION RAIL + EXPLICIT FINISH TOGGLE
+// =========================================================================
+function updateReaderCompletionBarDom() {
+  const book = tacticalLibraryState.books.find((b) => b.id === tacticalLibraryState.activeBookId);
+  if (!book) return;
+  const isPdf = tacticalLibraryState.readerType === 'pdf';
+  const pct = isPdf
+    ? Math.min(100, Math.max(0, Math.round((tacticalLibraryState.pdfPageNum / Math.max(1, tacticalLibraryState.pdfNumPages)) * 100)))
+    : bookProgressPercent(book);
+
+  const primaryEl = document.getElementById('reader-pct-badge');
+  const secondaryEl = document.getElementById('reader-left-badge');
+  const fillEl = document.getElementById('rd-progress-rail-fill');
+  const thumbEl = document.getElementById('rd-progress-thumb');
+  const finishBtn = document.getElementById('rd-finish-toggle-btn');
+
+  if (primaryEl) {
+    primaryEl.textContent = isPdf
+      ? `Page ${tacticalLibraryState.pdfPageNum} / ${tacticalLibraryState.pdfNumPages} · ${pct}%`
+      : `${pct}%${tacticalLibraryState.epubCurrentChapter ? ` · ${tacticalLibraryState.epubCurrentChapter.slice(0, 26)}` : ''}`;
+  }
+  if (secondaryEl) {
+    if (isPdf) {
+      const rem = Math.max(0, tacticalLibraryState.pdfNumPages - tacticalLibraryState.pdfPageNum);
+      secondaryEl.textContent = rem === 0 ? 'Last page' : `${rem} ${rem === 1 ? 'page' : 'pages'} left`;
+    } else {
+      secondaryEl.textContent = pct >= 100 ? 'End of book' : `${Math.max(0, 100 - pct)}% left`;
+    }
+  }
+  if (fillEl) fillEl.style.width = `${pct}%`;
+  if (thumbEl) thumbEl.style.left = `${pct}%`;
+  if (finishBtn) {
+    const done = isBookFinished(book);
+    finishBtn.classList.toggle('is-finished', done);
+    finishBtn.textContent = done ? '✓ Finished' : 'Mark Done';
+  }
+  renderCompletionRailMarkers();
+}
+
+function renderCompletionRailMarkers() {
+  const holder = document.getElementById('rd-progress-markers');
+  const bookId = tacticalLibraryState.activeBookId;
+  if (!holder || !bookId) return;
+  const items = tacticalLibraryState.notesByBook[bookId] || [];
+  const isPdf = tacticalLibraryState.readerType === 'pdf';
+  const totalPages = Math.max(1, tacticalLibraryState.pdfNumPages);
+
+  holder.innerHTML = items.map((n) => {
+    let pos = null;
+    if (isPdf && n.page != null) {
+      pos = Math.max(1, Math.min(99, Math.round((Number(n.page) / totalPages) * 100)));
+    } else if (n.pct != null) {
+      pos = Math.max(1, Math.min(99, Math.round(Number(n.pct))));
+    }
+    if (pos == null) return '';
+    const colorKey = HL_COLORS[n.color] ? n.color : 'sand';
+    const preview = (n.quote || n.text || '').slice(0, 52);
+    return `<button type="button" class="rd-progress-marker rd-marker-${colorKey}" style="left: ${pos}%;" title="${escapeLibraryHtml(`${n.locLabel || 'Note'}: ${preview}`)}" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation(); jumpToReadingNote('${n.id}')"></button>`;
+  }).join('');
+}
+
+function calcRailRatioFromClientX(rail, clientX) {
+  const rect = rail.getBoundingClientRect();
+  return Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+}
+
+function showCompletionRailTooltip(rail, ratio) {
+  const tip = document.getElementById('rd-progress-tooltip');
+  if (!tip) return;
+  const pct = Math.round(ratio * 100);
+  if (tacticalLibraryState.readerType === 'pdf') {
+    const targetPage = Math.max(1, Math.min(tacticalLibraryState.pdfNumPages, Math.round(1 + ratio * (tacticalLibraryState.pdfNumPages - 1))));
+    tip.textContent = `Page ${targetPage} / ${tacticalLibraryState.pdfNumPages} · ${Math.round((targetPage / tacticalLibraryState.pdfNumPages) * 100)}%`;
+  } else {
+    tip.textContent = `${pct}%`;
+  }
+  tip.style.left = `${Math.max(8, Math.min(92, ratio * 100))}%`;
+  tip.hidden = false;
+}
+
+function hoverCompletionRail(e) {
+  const rail = document.getElementById('rd-progress-rail');
+  if (!rail) return;
+  showCompletionRailTooltip(rail, calcRailRatioFromClientX(rail, e.clientX));
+}
+
+function hideCompletionRailTooltip() {
+  const tip = document.getElementById('rd-progress-tooltip');
+  if (tip) tip.hidden = true;
+}
+
+function startCompletionRailScrub(e) {
+  const rail = document.getElementById('rd-progress-rail');
+  if (!rail) return;
+  e.preventDefault();
+
+  const applyFromEvent = (ev, commit) => {
+    const ratio = calcRailRatioFromClientX(rail, ev.clientX);
+    showCompletionRailTooltip(rail, ratio);
+    const fillEl = document.getElementById('rd-progress-rail-fill');
+    const thumbEl = document.getElementById('rd-progress-thumb');
+    if (fillEl) fillEl.style.width = `${ratio * 100}%`;
+    if (thumbEl) thumbEl.style.left = `${ratio * 100}%`;
+
+    if (commit) {
+      if (tacticalLibraryState.readerType === 'pdf') {
+        const targetPage = Math.max(1, Math.min(tacticalLibraryState.pdfNumPages, Math.round(1 + ratio * (tacticalLibraryState.pdfNumPages - 1))));
+        queuePdfRenderPage(targetPage);
+      } else {
+        scrubReaderPosition(Math.round(ratio * 100));
+      }
+    }
+  };
+
+  applyFromEvent(e, false);
+
+  const onMove = (ev) => applyFromEvent(ev, false);
+  const onUp = (ev) => {
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    applyFromEvent(ev, true);
+    hideCompletionRailTooltip();
+  };
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+}
+
+async function toggleActiveBookFinished() {
+  const book = tacticalLibraryState.books.find((b) => b.id === tacticalLibraryState.activeBookId);
+  if (!book) return;
+  const nowFinished = !isBookFinished(book);
+  book.carryForward = !nowFinished;
+  persistLibraryMeta();
+  updateReaderCompletionBarDom();
+  updateLibraryReaderStatus(nowFinished ? 'Marked as Finished' : 'Moved back to Reading shelf');
+  await syncBookProgressToServer(book);
+}
+
+// =========================================================================
+// FLOATING TEXT SELECTION & HIGHLIGHTING (PDF + EPUB)
+// =========================================================================
+function positionSelectionToolbar(clientX, clientY) {
+  const bar = document.getElementById('rd-selection-bar');
+  const workspace = document.querySelector('.rd-reader-workspace');
+  if (!bar || !workspace) return;
+  const wsRect = workspace.getBoundingClientRect();
+  bar.hidden = false;
+  const barW = bar.offsetWidth || 230;
+  const barH = bar.offsetHeight || 38;
+  let left = clientX - wsRect.left - (barW / 2);
+  let top = clientY - wsRect.top - barH - 12;
+  if (top < 10) top = clientY - wsRect.top + 18;
+  left = Math.max(10, Math.min(wsRect.width - barW - 10, left));
+  bar.style.left = `${Math.round(left)}px`;
+  bar.style.top = `${Math.round(top)}px`;
+}
+
+function hideSelectionToolbar() {
+  const bar = document.getElementById('rd-selection-bar');
+  if (bar) bar.hidden = true;
+  tacticalLibraryState.activeSelection = null;
+}
+
+function handlePdfTextSelectionUp() {
+  const sel = window.getSelection();
+  const stage = document.getElementById('rd-pdf-stage');
+  const textLayer = document.getElementById('axis-pdf-text-layer');
+  if (!sel || sel.isCollapsed || !stage || !textLayer) {
+    hideSelectionToolbar();
+    return;
+  }
+  const quote = String(sel.toString() || '').replace(/\s+/g, ' ').trim();
+  if (!quote || quote.length < 2) {
+    hideSelectionToolbar();
+    return;
+  }
+  const range = sel.getRangeAt(0);
+  if (!textLayer.contains(range.commonAncestorContainer)) {
+    hideSelectionToolbar();
+    return;
+  }
+
+  const stageRect = stage.getBoundingClientRect();
+  if (stageRect.width < 10 || stageRect.height < 10) return;
+
+  const clientRects = Array.from(range.getClientRects()).filter((r) => r.width > 1 && r.height > 1);
+  const rects = clientRects.slice(0, 60).map((r) => ({
+    x: Math.max(0, Math.min(1, (r.left - stageRect.left) / stageRect.width)),
+    y: Math.max(0, Math.min(1, (r.top - stageRect.top) / stageRect.height)),
+    w: Math.max(0, Math.min(1, r.width / stageRect.width)),
+    h: Math.max(0, Math.min(1, r.height / stageRect.height))
+  }));
+
+  const anchorRect = range.getBoundingClientRect();
+  const pct = Math.round((tacticalLibraryState.pdfPageNum / Math.max(1, tacticalLibraryState.pdfNumPages)) * 100);
+
+  tacticalLibraryState.activeSelection = {
+    type: 'pdf',
+    quote,
+    page: tacticalLibraryState.pdfPageNum,
+    pct,
+    locLabel: `Page ${tacticalLibraryState.pdfPageNum} / ${tacticalLibraryState.pdfNumPages}`,
+    rects,
+    cfi: null,
+    cfiRange: null
+  };
+
+  positionSelectionToolbar(anchorRect.left + anchorRect.width / 2, anchorRect.top);
+}
+
+function commitActiveSelectionHighlight(colorKey = 'sand') {
+  const selData = tacticalLibraryState.activeSelection;
+  const bookId = tacticalLibraryState.activeBookId;
+  if (!selData || !bookId) return;
+  const color = HL_COLORS[colorKey] ? colorKey : 'sand';
+
+  const entry = {
+    id: `hl-${Date.now().toString(36)}`,
+    kind: 'highlight',
+    quote: selData.quote.slice(0, 1500),
+    text: '',
+    color,
+    locLabel: selData.locLabel || getCurrentNoteLocationLabel(),
+    page: selData.page ?? null,
+    pct: selData.pct ?? null,
+    cfi: selData.cfiRange || selData.cfi || null,
+    cfiRange: selData.cfiRange || null,
+    rects: selData.rects || [],
+    createdAt: new Date().toISOString()
+  };
+
+  if (!Array.isArray(tacticalLibraryState.notesByBook[bookId])) {
+    tacticalLibraryState.notesByBook[bookId] = [];
+  }
+  tacticalLibraryState.notesByBook[bookId].unshift(entry);
+  persistNotesLocal();
+
+  if (selData.type === 'pdf') {
+    renderPdfHighlightsOverlay(tacticalLibraryState.pdfPageNum);
+    try { window.getSelection()?.removeAllRanges(); } catch {}
+  } else if (selData.type === 'epub' && selData.cfiRange) {
+    applySingleEpubHighlight(entry);
+    try { selData.contents?.window?.getSelection()?.removeAllRanges(); } catch {}
+  }
+
+  hideSelectionToolbar();
+  refreshNotesSidebarDom();
+  renderCompletionRailMarkers();
+  syncBookNotesToServer(bookId);
+  updateLibraryReaderStatus(`Highlighted (${HL_COLORS[color].label})`);
+}
+
+function attachActiveSelectionToNote() {
+  const selData = tacticalLibraryState.activeSelection;
+  if (!selData) return;
+  tacticalLibraryState.pendingQuote = {
+    quote: selData.quote.slice(0, 1500),
+    color: 'sand',
+    page: selData.page ?? null,
+    pct: selData.pct ?? null,
+    locLabel: selData.locLabel || getCurrentNoteLocationLabel(),
+    cfi: selData.cfiRange || selData.cfi || null,
+    cfiRange: selData.cfiRange || null,
+    rects: selData.rects || [],
+    type: selData.type
+  };
+  hideSelectionToolbar();
+  if (!tacticalLibraryState.notesOpen) toggleReaderNotes(true);
+  renderPendingQuotePreviewDom();
+  setTimeout(() => document.getElementById('rd-note-input')?.focus(), 60);
+}
+
+async function copyActiveSelectionText() {
+  const quote = tacticalLibraryState.activeSelection?.quote;
+  if (!quote) return;
+  try {
+    await navigator.clipboard.writeText(quote);
+    updateLibraryReaderStatus('Copied selected text');
+  } catch {}
+  hideSelectionToolbar();
+}
+
+function clearPendingQuote() {
+  tacticalLibraryState.pendingQuote = null;
+  renderPendingQuotePreviewDom();
+}
+
+function setPendingQuoteColor(colorKey) {
+  if (!tacticalLibraryState.pendingQuote || !HL_COLORS[colorKey]) return;
+  tacticalLibraryState.pendingQuote.color = colorKey;
+  renderPendingQuotePreviewDom();
+}
+
+function renderPendingQuotePreviewDom() {
+  const box = document.getElementById('rd-note-quote-box');
+  if (!box) return;
+  const pq = tacticalLibraryState.pendingQuote;
+  if (!pq) {
+    box.hidden = true;
+    box.innerHTML = '';
+    return;
+  }
+  box.hidden = false;
+  box.innerHTML = `
+    <div class="row" style="justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px;">
+      <div class="row" style="gap: 5px; align-items: center;">
+        ${Object.keys(HL_COLORS).map((k) => `
+          <button type="button" class="rd-hl-dot rd-hl-dot-${k} ${pq.color === k ? 'is-active' : ''}" onclick="setPendingQuoteColor('${k}')"></button>
+        `).join('')}
+      </div>
+      <button type="button" class="rd-note-del" onclick="clearPendingQuote()" title="Remove attached quote">×</button>
+    </div>
+    <div class="rd-quote-snippet">“${escapeLibraryHtml(pq.quote.slice(0, 180))}${pq.quote.length > 180 ? '…' : ''}”</div>
+  `;
+}
+
+// =========================================================================
+// READING NOTES & HIGHLIGHTS SIDEBAR LOGIC
 // =========================================================================
 function getCurrentNoteLocationLabel() {
   if (tacticalLibraryState.readerType === 'pdf') {
@@ -844,22 +1400,46 @@ function updateNoteLocationPreviewDom() {
   if (el) el.textContent = getCurrentNoteLocationLabel();
 }
 
+function setNotesSidebarFilter(filter) {
+  tacticalLibraryState.notesFilter = ['all', 'highlight', 'note'].includes(filter) ? filter : 'all';
+  document.querySelectorAll('[data-notes-filter]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.getAttribute('data-notes-filter') === tacticalLibraryState.notesFilter);
+  });
+  refreshNotesSidebarDom();
+}
+
 function renderReadingNotesListHTML(bookId) {
-  const list = tacticalLibraryState.notesByBook[bookId] || [];
-  if (!list.length) {
-    return `<div class="text-sm text-muted" style="padding: 16px 4px; line-height: 1.55;">No notes for this book yet. Jot down ideas or quotes as you read — each note links back to your exact page.</div>`;
+  const all = tacticalLibraryState.notesByBook[bookId] || [];
+  const filtered = tacticalLibraryState.notesFilter === 'all'
+    ? all
+    : tacticalLibraryState.notesFilter === 'highlight'
+      ? all.filter((n) => n.kind === 'highlight' || (n.quote && n.quote.length > 0))
+      : all.filter((n) => n.text && n.text.length > 0);
+
+  if (!filtered.length) {
+    const emptyMsg = all.length === 0
+      ? 'Select text on the page to highlight it, or write a quick note here. Every item links back to its exact spot.'
+      : 'No items match this filter yet.';
+    return `<div class="text-sm text-muted" style="padding: 16px 4px; line-height: 1.55;">${emptyMsg}</div>`;
   }
-  return list.map((note) => `
-    <div class="rd-note-item">
-      <div class="row" style="justify-content: space-between; align-items: center; gap: 6px;">
-        <button type="button" class="rd-note-jump" onclick="jumpToReadingNote('${note.id}')" title="Jump to this spot">
-          ${escapeLibraryHtml(note.locLabel || 'Note')} ↗
-        </button>
-        <button type="button" class="rd-note-del" onclick="deleteReadingNote('${note.id}')" aria-label="Delete note">×</button>
+
+  return filtered.map((note) => {
+    const colorKey = HL_COLORS[note.color] ? note.color : 'sand';
+    const hasQuote = !!(note.quote && note.quote.trim());
+    const hasText = !!(note.text && note.text.trim());
+    return `
+      <div class="rd-note-item ${hasQuote ? `rd-note-hl rd-note-hl-${colorKey}` : ''}">
+        <div class="row" style="justify-content: space-between; align-items: center; gap: 6px;">
+          <button type="button" class="rd-note-jump" onclick="jumpToReadingNote('${note.id}')" title="Jump to this spot">
+            ${escapeLibraryHtml(note.locLabel || 'Note')} ↗
+          </button>
+          <button type="button" class="rd-note-del" onclick="deleteReadingNote('${note.id}')" aria-label="Delete item">×</button>
+        </div>
+        ${hasQuote ? `<blockquote class="rd-note-quote">“${escapeLibraryHtml(note.quote)}”</blockquote>` : ''}
+        ${hasText ? `<div class="rd-note-body">${escapeLibraryHtml(note.text)}</div>` : ''}
       </div>
-      <div class="rd-note-body">${escapeLibraryHtml(note.text)}</div>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 }
 
 function refreshNotesSidebarDom() {
@@ -896,14 +1476,26 @@ async function handleAddReadingNote(e) {
   if (!bookId) return;
   const input = document.getElementById('rd-note-input');
   const text = String(input?.value || tacticalLibraryState.noteDraft || '').trim();
-  if (!text) return;
+  const pq = tacticalLibraryState.pendingQuote;
+  if (!text && !pq) return;
+
+  const liveBook = tacticalLibraryState.books.find((b) => b.id === bookId);
+  const pct = tacticalLibraryState.readerType === 'pdf'
+    ? Math.round((tacticalLibraryState.pdfPageNum / Math.max(1, tacticalLibraryState.pdfNumPages)) * 100)
+    : (liveBook ? bookProgressPercent(liveBook) : 0);
 
   const note = {
     id: `note-${Date.now().toString(36)}`,
+    kind: pq ? 'highlight' : 'note',
+    quote: pq ? pq.quote : '',
     text,
-    locLabel: getCurrentNoteLocationLabel(),
-    page: tacticalLibraryState.readerType === 'pdf' ? tacticalLibraryState.pdfPageNum : null,
-    cfi: tacticalLibraryState.readerType === 'epub' ? (tacticalLibraryState.epubCurrentCfi || null) : null,
+    color: pq ? pq.color : 'sand',
+    locLabel: pq?.locLabel || getCurrentNoteLocationLabel(),
+    page: pq?.page ?? (tacticalLibraryState.readerType === 'pdf' ? tacticalLibraryState.pdfPageNum : null),
+    pct: pq?.pct ?? pct,
+    cfi: pq?.cfi || (tacticalLibraryState.readerType === 'epub' ? (tacticalLibraryState.epubCurrentCfi || null) : null),
+    cfiRange: pq?.cfiRange || null,
+    rects: pq?.rects || [],
     createdAt: new Date().toISOString()
   };
 
@@ -912,18 +1504,39 @@ async function handleAddReadingNote(e) {
   }
   tacticalLibraryState.notesByBook[bookId].unshift(note);
   tacticalLibraryState.noteDraft = '';
+  tacticalLibraryState.pendingQuote = null;
   if (input) input.value = '';
+  renderPendingQuotePreviewDom();
   persistNotesLocal();
+
+  if (note.rects?.length && tacticalLibraryState.readerType === 'pdf') {
+    renderPdfHighlightsOverlay(tacticalLibraryState.pdfPageNum);
+  }
+  if (note.cfiRange && tacticalLibraryState.readerType === 'epub') {
+    applySingleEpubHighlight(note);
+  }
+
   refreshNotesSidebarDom();
+  renderCompletionRailMarkers();
   syncBookNotesToServer(bookId);
 }
 
 function deleteReadingNote(noteId) {
   const bookId = tacticalLibraryState.activeBookId;
   if (!bookId) return;
+  const target = (tacticalLibraryState.notesByBook[bookId] || []).find((n) => n.id === noteId);
   tacticalLibraryState.notesByBook[bookId] = (tacticalLibraryState.notesByBook[bookId] || []).filter((n) => n.id !== noteId);
   persistNotesLocal();
+
+  if (target?.cfiRange && tacticalLibraryState.epubRendition?.annotations) {
+    try { tacticalLibraryState.epubRendition.annotations.remove(target.cfiRange, 'highlight'); } catch {}
+  }
+  if (tacticalLibraryState.readerType === 'pdf') {
+    renderPdfHighlightsOverlay(tacticalLibraryState.pdfPageNum);
+  }
+
   refreshNotesSidebarDom();
+  renderCompletionRailMarkers();
   syncBookNotesToServer(bookId);
 }
 
@@ -934,8 +1547,8 @@ function jumpToReadingNote(noteId) {
   if (!note) return;
   if (tacticalLibraryState.readerType === 'pdf' && note.page) {
     queuePdfRenderPage(note.page);
-  } else if (tacticalLibraryState.readerType === 'epub' && note.cfi && tacticalLibraryState.epubRendition) {
-    try { tacticalLibraryState.epubRendition.display(note.cfi); } catch {}
+  } else if (tacticalLibraryState.readerType === 'epub' && (note.cfiRange || note.cfi) && tacticalLibraryState.epubRendition) {
+    try { tacticalLibraryState.epubRendition.display(note.cfiRange || note.cfi); } catch {}
   }
 }
 
@@ -944,14 +1557,16 @@ async function copyBookNotesMarkdown() {
   if (!book) return;
   const notes = tacticalLibraryState.notesByBook[book.id] || [];
   if (!notes.length) return;
-  const md = [
-    `# ${book.title} — ${book.author || 'Unknown'}`,
-    '',
-    ...notes.map((n) => `- **${n.locLabel}**: ${n.text}`)
-  ].join('\n');
+  const lines = [`# ${book.title} — ${book.author || 'Unknown'}`, ''];
+  notes.forEach((n) => {
+    lines.push(`### ${n.locLabel || 'Passage'}`);
+    if (n.quote) lines.push(`> ${n.quote}`);
+    if (n.text) lines.push(n.text);
+    lines.push('');
+  });
   try {
-    await navigator.clipboard.writeText(md);
-    updateLibraryReaderStatus(`Copied ${notes.length} notes as Markdown`);
+    await navigator.clipboard.writeText(lines.join('\n'));
+    updateLibraryReaderStatus(`Copied ${notes.length} notes & highlights as Markdown`);
   } catch {}
 }
 
@@ -968,6 +1583,9 @@ async function loadBookNotesFromServer(bookId) {
       tacticalLibraryState.notesByBook[bookId] = data.notes;
       persistNotesLocal();
       refreshNotesSidebarDom();
+      renderCompletionRailMarkers();
+      if (tacticalLibraryState.readerType === 'pdf') renderPdfHighlightsOverlay(tacticalLibraryState.pdfPageNum);
+      if (tacticalLibraryState.readerType === 'epub') applySavedEpubHighlights();
     }
   } catch {}
 }
@@ -989,8 +1607,26 @@ async function syncBookNotesToServer(bookId) {
 }
 
 // =========================================================================
-// CUSTOM PDF.JS CANVAS READER (ZERO CHROME PDF CHROME!)
+// CUSTOM PDF.JS CANVAS + SELECTABLE TEXT LAYER + HIGHLIGHTS OVERLAY
 // =========================================================================
+function renderPdfHighlightsOverlay(pageNum) {
+  const hlLayer = document.getElementById('axis-pdf-hl-layer');
+  const bookId = tacticalLibraryState.activeBookId;
+  if (!hlLayer || !bookId) return;
+  const items = (tacticalLibraryState.notesByBook[bookId] || []).filter(
+    (n) => Number(n.page) === Number(pageNum) && Array.isArray(n.rects) && n.rects.length > 0
+  );
+  hlLayer.innerHTML = items.map((item) => {
+    const colorKey = HL_COLORS[item.color] ? item.color : 'sand';
+    return item.rects.map((r) => `
+      <div
+        class="rd-pdf-hl-rect rd-hl-fill-${colorKey}"
+        style="left:${(r.x * 100).toFixed(3)}%; top:${(r.y * 100).toFixed(3)}%; width:${(r.w * 100).toFixed(3)}%; height:${(r.h * 100).toFixed(3)}%;"
+      ></div>
+    `).join('');
+  }).join('');
+}
+
 async function openPdfReader(content, book) {
   revokeLibraryPdfBlobUrl();
   tacticalLibraryState.pdfDataUri = String(content || '');
@@ -1009,7 +1645,6 @@ async function openPdfReader(content, book) {
   tacticalLibraryState.pdfDoc = pdfDoc;
   tacticalLibraryState.pdfNumPages = Math.max(1, Number(pdfDoc.numPages || 1));
 
-  // Normalize old 0–100 placeholder to real PDF page count!
   const liveBook = tacticalLibraryState.books.find((b) => b.id === book.id) || book;
   if (Number(liveBook.totalPages) !== tacticalLibraryState.pdfNumPages) {
     const oldPct = bookProgressPercent(liveBook);
@@ -1022,7 +1657,6 @@ async function openPdfReader(content, book) {
 
   tacticalLibraryState.pdfPageNum = Math.max(1, Math.min(tacticalLibraryState.pdfNumPages, Math.round(Number(liveBook.currPage || 1)) || 1));
 
-  // Backfill real page-1 cover if missing!
   if (!tacticalLibraryState.coverMap[liveBook.id]) {
     renderPdfPage1CoverDataUri(pdfDoc).then(async (coverUri) => {
       if (coverUri) {
@@ -1035,11 +1669,20 @@ async function openPdfReader(content, book) {
 
   viewportArea.innerHTML = `
     <div id="rd-pdf-scroll" class="rd-pdf-scroll">
-      <canvas id="axis-pdf-canvas" class="rd-pdf-canvas"></canvas>
+      <div id="rd-pdf-stage" class="rd-pdf-stage">
+        <canvas id="axis-pdf-canvas" class="rd-pdf-canvas"></canvas>
+        <div id="axis-pdf-hl-layer" class="rd-pdf-hl-layer"></div>
+        <div id="axis-pdf-text-layer" class="textLayer rd-pdf-text-layer"></div>
+      </div>
     </div>
   `;
 
-  // Mobile swipe support on PDF canvas container
+  const stage = document.getElementById('rd-pdf-stage');
+  if (stage) {
+    stage.addEventListener('mouseup', () => setTimeout(handlePdfTextSelectionUp, 15));
+    stage.addEventListener('touchend', () => setTimeout(handlePdfTextSelectionUp, 80), { passive: true });
+  }
+
   const scrollWrap = document.getElementById('rd-pdf-scroll');
   if (scrollWrap) {
     let sx = 0, sy = 0;
@@ -1048,26 +1691,23 @@ async function openPdfReader(content, book) {
       sy = e.changedTouches?.[0]?.screenY || 0;
     }, { passive: true });
     scrollWrap.addEventListener('touchend', (e) => {
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed) return;
       const dx = (e.changedTouches?.[0]?.screenX || 0) - sx;
       const dy = (e.changedTouches?.[0]?.screenY || 0) - sy;
-      if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      if (Math.abs(dx) > 64 && Math.abs(dx) > Math.abs(dy) * 1.6) {
         navigateGenuineReader(dx < 0 ? 1 : -1);
       }
     }, { passive: true });
   }
 
-  const scrubber = document.getElementById('reader-progress-scrubber');
-  if (scrubber) {
-    scrubber.min = '1';
-    scrubber.max = String(tacticalLibraryState.pdfNumPages);
-    scrubber.value = String(tacticalLibraryState.pdfPageNum);
-  }
-
+  applyContrastVarsToDom();
   await renderPdfPageNow(tacticalLibraryState.pdfPageNum);
 }
 
 function queuePdfRenderPage(num) {
   const clamped = Math.max(1, Math.min(tacticalLibraryState.pdfNumPages, Math.round(Number(num) || 1)));
+  hideSelectionToolbar();
   if (tacticalLibraryState.pdfRendering) {
     tacticalLibraryState.pdfPendingPage = clamped;
     return;
@@ -1077,52 +1717,81 @@ function queuePdfRenderPage(num) {
 
 async function renderPdfPageNow(pageNum) {
   const pdfDoc = tacticalLibraryState.pdfDoc;
+  const stage = document.getElementById('rd-pdf-stage');
   const canvas = document.getElementById('axis-pdf-canvas');
+  const textLayer = document.getElementById('axis-pdf-text-layer');
   const scrollWrap = document.getElementById('rd-pdf-scroll');
-  if (!pdfDoc || !canvas || !scrollWrap) return;
+  if (!pdfDoc || !stage || !canvas || !scrollWrap) return;
 
   tacticalLibraryState.pdfRendering = true;
   tacticalLibraryState.pdfPageNum = pageNum;
 
   try {
+    if (tacticalLibraryState.pdfTextRenderTask?.cancel) {
+      try { tacticalLibraryState.pdfTextRenderTask.cancel(); } catch {}
+      tacticalLibraryState.pdfTextRenderTask = null;
+    }
+
     const page = await pdfDoc.getPage(pageNum);
     const baseVp = page.getViewport({ scale: 1 });
-    const availW = Math.max(280, scrollWrap.clientWidth - 36);
-    const availH = Math.max(300, scrollWrap.clientHeight - 28);
+    const availW = Math.max(260, scrollWrap.clientWidth - 48);
+    const availH = Math.max(300, scrollWrap.clientHeight - 32);
     const fitScale = Math.min(availW / baseVp.width, availH / baseVp.height);
     const cssScale = tacticalLibraryState.pdfFitWidth
       ? Math.min(availW / baseVp.width, 1.65) * tacticalLibraryState.pdfZoom
       : Math.max(0.5, fitScale * tacticalLibraryState.pdfZoom);
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const vp = page.getViewport({ scale: cssScale * dpr });
+    const cssVp = page.getViewport({ scale: cssScale });
+    const renderVp = page.getViewport({ scale: cssScale * dpr });
 
-    canvas.width = Math.round(vp.width);
-    canvas.height = Math.round(vp.height);
-    canvas.style.width = `${Math.round(vp.width / dpr)}px`;
-    canvas.style.height = `${Math.round(vp.height / dpr)}px`;
+    const cssW = Math.round(cssVp.width);
+    const cssH = Math.round(cssVp.height);
+
+    stage.style.width = `${cssW}px`;
+    stage.style.height = `${cssH}px`;
+    stage.style.setProperty('--scale-factor', String(cssScale));
+
+    canvas.width = Math.round(renderVp.width);
+    canvas.height = Math.round(renderVp.height);
+    canvas.style.width = `${cssW}px`;
+    canvas.style.height = `${cssH}px`;
 
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    await page.render({ canvasContext: ctx, viewport: renderVp }).promise;
     scrollWrap.scrollTop = 0;
 
-    // Persist exact PDF page progress
+    // Render selectable PDF.js text layer on top of canvas
+    if (textLayer && typeof window.pdfjsLib?.renderTextLayer === 'function') {
+      textLayer.innerHTML = '';
+      textLayer.style.setProperty('--scale-factor', String(cssScale));
+      try {
+        const task = window.pdfjsLib.renderTextLayer({
+          textContentSource: page.streamTextContent(),
+          container: textLayer,
+          viewport: cssVp,
+          textDivs: []
+        });
+        tacticalLibraryState.pdfTextRenderTask = task;
+        await task.promise;
+      } catch {}
+    }
+
+    // Paint persistent highlights for this page
+    renderPdfHighlightsOverlay(pageNum);
+
+    // Persist exact PDF page progress WITHOUT ever auto-marking Finished!
     const liveBook = tacticalLibraryState.books.find((b) => b.id === tacticalLibraryState.activeBookId);
     if (liveBook) {
       liveBook.currPage = pageNum;
       liveBook.totalPages = tacticalLibraryState.pdfNumPages;
-      if (pageNum >= tacticalLibraryState.pdfNumPages && tacticalLibraryState.pdfNumPages > 1) {
-        liveBook.carryForward = false;
-      }
       persistLibraryMeta();
+
       const pct = bookProgressPercent(liveBook);
-      const badge = document.getElementById('reader-pct-badge');
-      const scrubber = document.getElementById('reader-progress-scrubber');
-      if (badge) badge.textContent = `p.${pageNum}/${tacticalLibraryState.pdfNumPages}`;
-      if (scrubber) scrubber.value = String(pageNum);
+      updateReaderCompletionBarDom();
       updateLibraryReaderStatus(`PDF • Page ${pageNum} of ${tacticalLibraryState.pdfNumPages} (${pct}%)`);
       updateNoteLocationPreviewDom();
 
@@ -1160,7 +1829,7 @@ function resetPdfFit() {
 }
 
 // =========================================================================
-// EPUB READER (BUNDLED JSZIP + EPUB.JS + TOC + SWIPE + CFI RESUME)
+// EPUB READER (BUNDLED JSZIP + EPUB.JS + TOC + SWIPE + HIGHLIGHTS + CFI)
 // =========================================================================
 function renderEpubTocListHTML() {
   const toc = tacticalLibraryState.epubToc || [];
@@ -1187,6 +1856,32 @@ function jumpToEpubChapter(idx) {
   } catch {}
 }
 
+function applySingleEpubHighlight(note) {
+  const rendition = tacticalLibraryState.epubRendition;
+  if (!rendition?.annotations || !note?.cfiRange) return;
+  const color = HL_COLORS[note.color] || HL_COLORS.sand;
+  try {
+    rendition.annotations.highlight(
+      note.cfiRange,
+      { noteId: note.id },
+      () => {
+        if (!tacticalLibraryState.notesOpen) toggleReaderNotes(true);
+      },
+      'rd-epub-hl',
+      { fill: color.hex, 'fill-opacity': '0.32', 'mix-blend-mode': 'normal' }
+    );
+  } catch {}
+}
+
+function applySavedEpubHighlights() {
+  const bookId = tacticalLibraryState.activeBookId;
+  if (!bookId || !tacticalLibraryState.epubRendition) return;
+  const list = tacticalLibraryState.notesByBook[bookId] || [];
+  list.forEach((n) => {
+    if (n.cfiRange) applySingleEpubHighlight(n);
+  });
+}
+
 async function openEpubReader(content, book) {
   updateLibraryReaderStatus('Starting EPUB engine…');
   await injectEPUBJSDependency();
@@ -1194,7 +1889,7 @@ async function openEpubReader(content, book) {
 
   const viewportArea = document.getElementById('true-reader-viewport-area');
   if (!viewportArea) return;
-  viewportArea.innerHTML = `<div id="genuine-epub-render-target" style="width: 100%; height: 100%; min-height: 0; flex: 1; overflow: hidden;"></div>`;
+  viewportArea.innerHTML = `<div id="genuine-epub-render-target" class="rd-epub-stage"></div>`;
 
   if (tacticalLibraryState.epubBookInstance) {
     try { tacticalLibraryState.epubBookInstance.destroy(); } catch {}
@@ -1217,20 +1912,62 @@ async function openEpubReader(content, book) {
     body: { background: '#070709 !important', color: '#ede8df !important', 'font-family': 'Inter, system-ui, sans-serif !important', 'line-height': '1.82 !important', padding: '18px 28px !important' },
     'p, li, div': { color: '#ede8df !important' },
     'h1, h2, h3, h4': { color: '#c89c64 !important' },
-    a: { color: '#c89c64 !important' }
+    a: { color: '#c89c64 !important' },
+    '::selection': { background: 'rgba(200, 156, 100, 0.36) !important' }
+  });
+  rendition.themes.register('axis_oled', {
+    body: { background: '#000000 !important', color: '#e6e1d8 !important', 'font-family': 'Inter, system-ui, sans-serif !important', 'line-height': '1.82 !important', padding: '18px 28px !important' },
+    'p, li, div': { color: '#e6e1d8 !important' },
+    'h1, h2, h3, h4': { color: '#c89c64 !important' },
+    a: { color: '#c89c64 !important' },
+    '::selection': { background: 'rgba(200, 156, 100, 0.36) !important' }
   });
   rendition.themes.register('axis_sepia', {
     body: { background: '#f2e6cf !important', color: '#2f2214 !important', 'font-family': 'Georgia, serif !important', 'line-height': '1.85 !important', padding: '18px 28px !important' },
-    'h1, h2, h3, h4': { color: '#7a4f23 !important' }
+    'h1, h2, h3, h4': { color: '#7a4f23 !important' },
+    '::selection': { background: 'rgba(200, 156, 100, 0.42) !important' }
   });
   rendition.themes.register('axis_light', {
     body: { background: '#faf8f5 !important', color: '#171717 !important', 'font-family': 'Inter, system-ui, sans-serif !important', 'line-height': '1.82 !important', padding: '18px 28px !important' },
-    'h1, h2, h3, h4': { color: '#7c5b2e !important' }
+    'h1, h2, h3, h4': { color: '#7c5b2e !important' },
+    '::selection': { background: 'rgba(200, 156, 100, 0.38) !important' }
   });
 
   rendition.themes.select(tacticalLibraryState.currentTheme);
   rendition.themes.fontSize(`${tacticalLibraryState.epubFontSize}%`);
   rendition.on('keydown', (e) => handleLibraryKeydown(e));
+
+  // Real EPUB Text Selection & Highlighting!
+  rendition.on('selected', (cfiRange, contents) => {
+    try {
+      const sel = contents?.window?.getSelection();
+      const quote = String(sel?.toString() || '').replace(/\s+/g, ' ').trim();
+      if (!quote || quote.length < 2) return;
+      const range = sel.getRangeAt(0);
+      const innerRect = range.getBoundingClientRect();
+      const iframe = document.querySelector('#genuine-epub-render-target iframe');
+      const frameRect = iframe ? iframe.getBoundingClientRect() : { left: 200, top: 200 };
+      const liveBook = tacticalLibraryState.books.find((b) => b.id === book.id) || book;
+      const pct = bookProgressPercent(liveBook);
+
+      tacticalLibraryState.activeSelection = {
+        type: 'epub',
+        quote,
+        page: null,
+        pct,
+        locLabel: getCurrentNoteLocationLabel(),
+        cfi: cfiRange,
+        cfiRange,
+        rects: [],
+        contents
+      };
+
+      positionSelectionToolbar(
+        frameRect.left + innerRect.left + innerRect.width / 2,
+        frameRect.top + innerRect.top
+      );
+    } catch {}
+  });
 
   let touchStartX = 0, touchStartY = 0;
   rendition.on('touchstart', (e) => {
@@ -1240,7 +1977,7 @@ async function openEpubReader(content, book) {
   rendition.on('touchend', (e) => {
     const dx = (e.changedTouches?.[0]?.screenX || 0) - touchStartX;
     const dy = (e.changedTouches?.[0]?.screenY || 0) - touchStartY;
-    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+    if (Math.abs(dx) > 54 && Math.abs(dx) > Math.abs(dy) * 1.5) {
       navigateGenuineReader(dx < 0 ? 1 : -1);
     }
   });
@@ -1271,6 +2008,8 @@ async function openEpubReader(content, book) {
   }
 
   await rendition.display(book.locationCfi || undefined);
+  applySavedEpubHighlights();
+  applyContrastVarsToDom();
 
   const bookKey = `epub-loc:${book.id}`;
   (async () => {
@@ -1288,6 +2027,7 @@ async function openEpubReader(content, book) {
   const bookId = book.id;
   rendition.on('relocated', (location) => {
     try {
+      hideSelectionToolbar();
       const cfi = location?.start?.cfi;
       if (!cfi) return;
       tacticalLibraryState.epubCurrentCfi = cfi;
@@ -1295,25 +2035,21 @@ async function openEpubReader(content, book) {
       const matchedChap = (tacticalLibraryState.epubToc || []).find((c) => href && c.href.includes(href.split('#')[0]));
       tacticalLibraryState.epubCurrentChapter = matchedChap ? String(matchedChap.label || '').trim() : '';
 
+      // Update reading position WITHOUT ever auto-marking Finished!
       const liveBook = tacticalLibraryState.books.find((b) => b.id === bookId) || book;
       liveBook.locationCfi = cfi;
       if (epubBook.locations?.length()) {
         const pct = Math.min(100, Math.max(0, Math.round(epubBook.locations.percentageFromCfi(cfi) * 100)));
         liveBook.currPage = pct;
         liveBook.totalPages = 100;
-        if (pct >= 100) liveBook.carryForward = false;
       } else if (location?.atEnd) {
         liveBook.currPage = 100;
         liveBook.totalPages = 100;
-        liveBook.carryForward = false;
       }
       persistLibraryMeta();
 
       const pctNow = bookProgressPercent(liveBook);
-      const badge = document.getElementById('reader-pct-badge');
-      const scrubber = document.getElementById('reader-progress-scrubber');
-      if (badge) badge.textContent = `${pctNow}%`;
-      if (scrubber) scrubber.value = String(pctNow);
+      updateReaderCompletionBarDom();
       updateLibraryReaderStatus(tacticalLibraryState.epubCurrentChapter ? `${tacticalLibraryState.epubCurrentChapter} • ${pctNow}%` : `EPUB • ${pctNow}%`);
       updateNoteLocationPreviewDom();
 
@@ -1325,6 +2061,7 @@ async function openEpubReader(content, book) {
     } catch {}
   });
 
+  updateReaderCompletionBarDom();
   updateLibraryReaderStatus(`EPUB • ${bookProgressPercent(book)}%`);
   updateNoteLocationPreviewDom();
 }
@@ -1332,30 +2069,6 @@ async function openEpubReader(content, book) {
 // =========================================================================
 // UNIFIED READER CONTROLS
 // =========================================================================
-function applyReaderTheme(themeName) {
-  tacticalLibraryState.currentTheme = themeName;
-  persistReaderPrefs();
-  if (tacticalLibraryState.epubRendition) {
-    tacticalLibraryState.epubRendition.themes.select(themeName);
-  }
-  const win = document.querySelector('.rd-reader-window');
-  const vp = document.getElementById('true-reader-viewport-area');
-  ['rd-theme-axis_dark', 'rd-theme-axis_sepia', 'rd-theme-axis_light'].forEach((cls) => {
-    win?.classList.remove(cls);
-    vp?.classList.remove(cls);
-  });
-  win?.classList.add(`rd-theme-${themeName}`);
-  vp?.classList.add(`rd-theme-${themeName}`);
-
-  document.querySelectorAll('[data-axis-theme]').forEach((btn) => {
-    btn.classList.toggle('is-active', btn.getAttribute('data-axis-theme') === themeName);
-  });
-}
-
-function applyGenuineEPUBTheme(themeName) {
-  applyReaderTheme(themeName);
-}
-
 function scaleEPUBFontSize(dir) {
   tacticalLibraryState.epubFontSize = Math.max(80, Math.min(180, tacticalLibraryState.epubFontSize + (Number(dir || 0) * 10)));
   persistReaderPrefs();
@@ -1368,6 +2081,7 @@ function scaleEPUBFontSize(dir) {
 
 function navigateGenuineReader(dir) {
   if (!tacticalLibraryState.activeBookId) return;
+  hideSelectionToolbar();
   if (tacticalLibraryState.readerType === 'epub' && tacticalLibraryState.epubRendition) {
     if (dir > 0) tacticalLibraryState.epubRendition.next();
     else tacticalLibraryState.epubRendition.prev();
@@ -1425,6 +2139,9 @@ function closeTrueInlineReader() {
   tacticalLibraryState.activeBookId = null;
   tacticalLibraryState.readerType = null;
   tacticalLibraryState.tocOpen = false;
+  tacticalLibraryState.displayMenuOpen = false;
+  tacticalLibraryState.pendingQuote = null;
+  tacticalLibraryState.activeSelection = null;
   tacticalLibraryState.epubToc = [];
   tacticalLibraryState.epubCurrentCfi = null;
   tacticalLibraryState.epubCurrentChapter = '';
@@ -1465,15 +2182,18 @@ async function executeTrueInlineReader(bookId) {
   tacticalLibraryState.activeBookId = bookId;
   tacticalLibraryState.readerType = book.type;
   tacticalLibraryState.tocOpen = false;
+  tacticalLibraryState.displayMenuOpen = false;
+  tacticalLibraryState.pendingQuote = null;
+  tacticalLibraryState.activeSelection = null;
   tacticalLibraryState.epubToc = [];
   tacticalLibraryState.pdfPageNum = Math.max(1, Math.round(Number(book.currPage || 1)) || 1);
   tacticalLibraryState.pdfNumPages = Math.max(1, Math.round(Number(book.totalPages || 100)) || 100);
-  // Open notes sidebar automatically on wide desktops if this book already has notes
   const existingNotes = tacticalLibraryState.notesByBook[bookId] || [];
   tacticalLibraryState.notesOpen = window.innerWidth >= 1024 && existingNotes.length > 0;
   tacticalLibraryState.readerStatus = 'Opening book…';
 
   renderReaderModalPortal(true);
+  updateReaderCompletionBarDom();
   document.body.style.overflow = 'hidden';
   loadBookNotesFromServer(bookId);
 
@@ -1589,7 +2309,6 @@ function executeInstantMetadataExtraction(inputEl) {
   if (sizeEl) sizeEl.textContent = tacticalLibraryState.draftFileSizeLabel;
 
   if (isPdf) {
-    // Extract REAL page-1 cover thumbnail + real page count via PDF.js!
     injectPDFJSDependency().then(() => {
       const reader = new FileReader();
       reader.onload = async function (event) {
@@ -1817,8 +2536,7 @@ async function handleSaveBookEdit(e, bookId) {
   const totalPages = Math.max(1, parseInt(document.getElementById(`edit-total-${bookId}`)?.value || book.totalPages || 100, 10));
   const markDone = !!document.getElementById(`edit-done-${bookId}`)?.checked;
   let currPage = Math.max(0, parseInt(document.getElementById(`edit-curr-${bookId}`)?.value || 0, 10));
-  if (markDone) currPage = totalPages;
-  else currPage = Math.min(currPage, totalPages);
+  currPage = Math.min(currPage, totalPages);
 
   book.title = title;
   book.author = author;
@@ -1950,7 +2668,7 @@ async function applyLibraryServerRows(rows = [], { silent = false } = {}) {
       currPage: isReadingThis ? prev.currPage : currPage,
       totalPages: isReadingThis ? prev.totalPages : totalPages,
       locationCfi: (isReadingThis && prev.locationCfi) ? prev.locationCfi : (row.location_cfi || null),
-      carryForward: isReadingThis ? prev.carryForward : !!row.carry_forward,
+      carryForward: isReadingThis ? prev.carryForward : (row.carry_forward !== false),
       storagePath: row.storage_path || '',
       coverUrl: tacticalLibraryState.coverMap[row.id] || prev?.coverUrl || null,
       created_at: row.created_at
