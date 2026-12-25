@@ -908,7 +908,13 @@
     if (pageEl && pageEl.classList.contains('active')) {
       renderRitualsView();
     }
-    if (typeof refreshCoreRitualsStrip === 'function') {
+    notifyCoreRitualsUpdated();
+  }
+
+  function notifyCoreRitualsUpdated() {
+    if (typeof renderTasksSectionOnly === 'function') {
+      renderTasksSectionOnly();
+    } else if (typeof refreshCoreRitualsStrip === 'function') {
       refreshCoreRitualsStrip();
     }
   }
@@ -917,9 +923,7 @@
   function queueSaveRituals() {
     ritualsState.data.updatedAt = new Date().toISOString();
     persistLocalState();
-    if (typeof refreshCoreRitualsStrip === 'function') {
-      refreshCoreRitualsStrip();
-    }
+    notifyCoreRitualsUpdated();
     window.axisPendingRitualsMutation = true;
     clearTimeout(saveDebounce);
     saveDebounce = setTimeout(async () => {
@@ -1265,6 +1269,114 @@
     };
   }
 
+  function getDailyChecklist() {
+    const blocks = getBodyBlocks().filter(b => b.daily);
+    const doneSet = getTodayBodyDoneSet();
+    const bodyDone = blocks.filter(b => doneSet.has(b.id)).length;
+    const bodyTotal = blocks.length;
+    const bodyComplete = bodyTotal > 0 && bodyDone >= bodyTotal;
+
+    const neckMeta = computeNeckMeta();
+    const neckDirsCount = neckMeta.todayDirs.size;
+    const neckComplete = !!neckMeta.todayComplete;
+
+    const faceMeta = computeFaceRampMeta();
+    const amSpf = !!faceMeta.todayEntry.amSpf;
+    const pmFace = faceMeta.todayEntry.pm || '';
+    const pmDone = pmFace === 'acretin' || pmFace === 'rest';
+    const faceComplete = amSpf && pmDone;
+    let faceStatus = 'SPF · PM pending';
+    if (amSpf && pmFace === 'acretin') faceStatus = 'SPF ✓ · Acretin';
+    else if (amSpf && pmFace === 'rest') faceStatus = 'SPF ✓ · Recovery';
+    else if (amSpf) faceStatus = 'SPF ✓ · PM pending';
+    else if (pmFace === 'acretin') faceStatus = 'AM SPF · Acretin ✓';
+    else if (pmFace === 'rest') faceStatus = 'AM SPF · Recovery ✓';
+
+    return [
+      {
+        key: 'body',
+        section: 'body',
+        title: 'Body Work',
+        done: bodyComplete,
+        partial: !bodyComplete && bodyDone > 0,
+        status: bodyComplete ? 'Done' : `${bodyDone}/${bodyTotal} blocks`,
+        detail: isGymDayToday() ? 'Gym day · 10m core' : 'Off-gym · 20m full'
+      },
+      {
+        key: 'neck',
+        section: 'neck',
+        title: 'Neck Training',
+        done: neckComplete,
+        partial: !neckComplete && neckDirsCount > 0,
+        status: neckComplete ? 'Done' : `Level ${neckMeta.levelObj.level} · ${neckDirsCount}/4`,
+        detail: `${neckMeta.sessionsLast7}/3 this wk`
+      },
+      {
+        key: 'face',
+        section: 'face',
+        title: 'Face · Acretin',
+        done: faceComplete,
+        partial: !faceComplete && (amSpf || pmDone),
+        status: faceStatus,
+        detail: faceMeta.tonightCue
+      }
+    ];
+  }
+
+  function quickToggleRitual(key) {
+    if (key === 'body') {
+      const blocks = getBodyBlocks().filter(b => b.daily);
+      const doneSet = getTodayBodyDoneSet();
+      const allDone = blocks.length > 0 && blocks.every(b => doneSet.has(b.id));
+      if (allDone) {
+        clearTodayBodyDone();
+      } else {
+        const dayKey = cairoDayKey(0);
+        const nextDone = new Set(doneSet);
+        blocks.forEach(b => nextDone.add(b.id));
+        ritualsState.data.bodyWorkDays[dayKey] = {
+          doneIds: [...nextDone],
+          mode: ritualsState.data.dayMode,
+          updatedAt: new Date().toISOString()
+        };
+        queueSaveRituals();
+        renderRitualsView();
+      }
+      return;
+    }
+    if (key === 'neck') {
+      toggleNeckCompleteToday();
+      return;
+    }
+    if (key === 'face') {
+      const dayKey = cairoDayKey(0);
+      const faceMeta = computeFaceRampMeta();
+      const cur = ritualsState.data.face.days[dayKey] || { amSpf: false, pm: '' };
+      if (!cur.amSpf) {
+        ritualsState.data.face.days[dayKey] = { ...cur, amSpf: true, updatedAt: new Date().toISOString() };
+      } else if (!cur.pm) {
+        const suggestRest = String(faceMeta.tonightCue || '').toLowerCase().includes('rest');
+        ritualsState.data.face.days[dayKey] = { ...cur, pm: suggestRest ? 'rest' : 'acretin', updatedAt: new Date().toISOString() };
+      } else {
+        ritualsState.data.face.days[dayKey] = { amSpf: false, pm: '', updatedAt: new Date().toISOString() };
+      }
+      queueSaveRituals();
+      renderRitualsView();
+    }
+  }
+
+  function openRitualsSection(section) {
+    if (typeof switchModule === 'function') {
+      switchModule('rituals');
+    }
+    if (section) {
+      requestAnimationFrame(() => {
+        const el = document.getElementById(`rituals-section-${section}`);
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+  }
+
   // ---- Render ----
   function renderVideoHTML(sub) {
     const watchUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(sub.vid)}`;
@@ -1356,7 +1468,7 @@
       </section>
 
       <!-- SECTION 2: DAILY BODY WORK (BUILD & CORRECT) -->
-      <section class="cockpit-card stack stack-md">
+      <section id="rituals-section-body" class="cockpit-card stack stack-md">
         <div class="row flex-wrap" style="justify-content: space-between; align-items: center; gap: 10px;">
           <div class="stack" style="gap: 2px;">
             <span class="axis-section-overline">Daily Body Work • Build &amp; Correct</span>
@@ -1467,7 +1579,7 @@
       </section>
 
       <!-- SECTION 3: NECK TRAINING LADDER (6-LEVEL HOME PROGRAM, 3×/WK) -->
-      <section class="cockpit-card stack stack-md">
+      <section id="rituals-section-neck" class="cockpit-card stack stack-md">
         <div class="row flex-wrap" style="justify-content: space-between; align-items: center; gap: 10px;">
           <div class="stack" style="gap: 3px;">
             <div class="row flex-wrap" style="gap: 8px; align-items: center;">
@@ -1610,7 +1722,7 @@
       </section>
 
       <!-- SECTION 4: FACE RITUAL — ACRETIN 0.025% -->
-      <section class="cockpit-card stack stack-md">
+      <section id="rituals-section-face" class="cockpit-card stack stack-md">
         <div class="row flex-wrap" style="justify-content: space-between; align-items: center; gap: 10px;">
           <div class="stack" style="gap: 3px;">
             <div class="row flex-wrap" style="gap: 8px; align-items: center;">
@@ -1749,6 +1861,9 @@
     copyNeckLog: copyNeckWhatsappLog,
     addCoreRitual: handleQuickRitualAdd,
     syncCoreRituals: syncCoreRitualsSection,
-    getSummary: getRitualsSummary
+    getSummary: getRitualsSummary,
+    getDailyChecklist,
+    quickToggle: quickToggleRitual,
+    openSection: openRitualsSection
   };
 })();

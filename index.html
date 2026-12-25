@@ -6,33 +6,37 @@
     <meta name="theme-color" content="#000000" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="AXIS" />
+    <meta name="apple-mobile-web-app-title" content="The Revolution" />
     <meta name="mobile-web-app-capable" content="yes" />
     <link rel="apple-touch-icon" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='42' fill='none' stroke='%23c89c64' stroke-width='5'/><circle cx='50' cy='50' r='5' fill='%23c89c64'/></svg>" />
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%23020203'/><circle cx='50' cy='50' r='30' fill='none' stroke='%23c89c64' stroke-width='6'/><circle cx='50' cy='50' r='7' fill='%23c89c64'/></svg>" />
-    <title>AXIS // Personal Operating System</title>
+    <title>THE REVOLUTION // Personal Operating System</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&display=swap"
     />
     <link rel="manifest" href="manifest.webmanifest" />
-    <link rel="stylesheet" href="styles.css?v=72" />
+    <link rel="stylesheet" href="styles.css?v=74" />
   </head>
   <body>
-      <div class="boot-overlay" id="system-boot-overlay">
-      <div class="boot-mark">AXIS</div>
-      <div class="boot-greeting" id="axis-greeting-text"></div>
-      <div class="boot-spinner hidden" id="axis-boot-spinner"><span></span><span></span><span></span></div>
-      <div class="boot-subline" id="axis-greeting-subtext">
-        Private system ready.
+    <div class="boot-overlay" id="system-boot-overlay">
+      <div class="boot-stack">
+        <div class="boot-mark">THE REVOLUTION</div>
+        <div class="boot-greeting" id="axis-greeting-text"></div>
+        <div class="boot-progress" id="axis-boot-spinner" aria-hidden="true">
+          <span class="boot-progress-bar"></span>
+        </div>
+        <div class="boot-subline" id="axis-greeting-subtext">
+          Private system ready.
+        </div>
       </div>
     </div>
 
     <div class="axis-login-overlay hidden" id="axis-login-overlay">
       <div class="axis-login-panel">
-        <div class="axis-login-mark">AXIS</div>
+        <div class="axis-login-mark">THE REVOLUTION</div>
         <div class="axis-login-title">Return</div>
         <div class="axis-login-subtitle">
           Same brain across devices.
@@ -76,32 +80,10 @@
 
     <header class="hud-bar">
       <div class="hud-brand" onclick="switchModule('core')">
-        <span class="hud-reticle-wrap" aria-hidden="true">
-          <span class="hud-reticle-halo"></span>
-          <svg viewBox="0 0 100 100" class="hud-reticle-icon">
-          <circle
-            cx="50"
-            cy="50"
-            r="42"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="5"
-          ></circle>
-          <circle
-            cx="50"
-            cy="50"
-            r="22"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            opacity="0.35"
-          ></circle>
-          <circle cx="50" cy="50" r="5" fill="currentColor"></circle>
-        </svg>
-        </span>
+        <!-- CUSTOM LOGO SLOT: add your own logo here when ready -->
         <div class="hud-brand-text">
           <div class="hud-brand-title-row">
-            <span>AXIS</span>
+            <span>THE REVOLUTION</span>
           </div>
           <div class="hud-meta-row">
             <div class="hud-age-chip" id="hud-age-chip">
@@ -196,8 +178,8 @@
         </button>
       </nav>
 
-      <div class="hud-time-container">
-        <div>
+      <div class="hud-time-container" aria-label="Live watch">
+        <div class="rev-watch-dial">
           <div class="live-clock-text" id="hud-live-clock">—:—</div>
           <div class="live-date-text" id="hud-live-date">—</div>
         </div>
@@ -272,10 +254,10 @@
     <script src="idle.js"></script>
     <script src="slider.js"></script>
     <script src="supabase.js"></script>
-    <script src="core.js?v=72"></script>
+    <script src="core.js?v=74"></script>
     <script src="modals.js"></script>
-    <script src="fitness.js"></script>
-    <script src="rituals.js?v=72"></script>
+    <script src="fitness.js?v=74"></script>
+    <script src="rituals.js?v=74"></script>
     <script src="sleep.js"></script>
     <script src="music.js"></script>
     <script src="library.js?v=71"></script>

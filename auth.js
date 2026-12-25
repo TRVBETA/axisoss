@@ -29,7 +29,7 @@ async function ensureAxisAuthentication() {
             return true;
         }
 
-        showAxisLoginOverlay('ENTER AXIS ACCESS PIN');
+        showAxisLoginOverlay('ENTER ACCESS PIN');
         updateAxisAuthHudStatus('LOCKED', 'var(--hud-warning)');
         return false;
     } catch (e) {
@@ -41,7 +41,7 @@ async function ensureAxisAuthentication() {
     }
 }
 
-function showAxisLoginOverlay(message = 'ENTER AXIS ACCESS PIN') {
+function showAxisLoginOverlay(message = 'ENTER ACCESS PIN') {
     const overlay = document.getElementById('axis-login-overlay');
     const status = document.getElementById('axis-login-status');
     const input = document.getElementById('axis-pin-input');

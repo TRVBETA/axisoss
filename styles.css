@@ -35,9 +35,10 @@
   --shadow-lg: 0 20px 54px rgba(0, 0, 0, 0.48);
   --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.3);
 
+  --font-display: "Outfit", "Manrope", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco,
     Consolas, "Liberation Mono", monospace;
-  --font-body: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+  --font-body: "Manrope", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
     Roboto, sans-serif;
 
   --clip-corner: none;
@@ -3864,6 +3865,130 @@ input[type="file"]::file-selector-button:hover {
   gap: 12px;
 }
 
+/* ==========================================
+   THE REVOLUTION // Calm Apple Luxury Type + Boot Screen
+   Display: Outfit · Body: Manrope · Mono: JetBrains Mono
+   ========================================== */
+
+.hud-brand-title-row,
+.boot-greeting,
+.axis-login-title,
+.axis-score-figure,
+.axis-momentum-figure,
+.axis-card-subtitle,
+.axis-review-card strong,
+.axis-mode-card strong {
+  font-family: var(--font-display);
+}
+
+.hud-brand {
+  padding: 4px 8px 4px 2px;
+}
+
+.hud-brand-title-row {
+  font-size: 1.02rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+}
+
+/* Intentional, solid-obsidian Apple-luxury boot screen */
+.boot-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  background: #030304 !important;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 24px;
+  transition:
+    opacity 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+    visibility 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.boot-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  max-width: 420px;
+  width: 100%;
+  transform: translateY(-4vh);
+}
+
+.boot-mark {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--hud-violet);
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  opacity: 0.9;
+}
+
+.boot-greeting {
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 5.2vw, 3.25rem);
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  color: var(--text-main);
+}
+
+.boot-progress {
+  width: 132px;
+  height: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  position: relative;
+  margin: 4px 0 2px;
+}
+
+.boot-progress.hidden {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.boot-progress-bar {
+  position: absolute;
+  top: 0;
+  left: -45%;
+  width: 45%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, var(--hud-violet), transparent);
+  animation: rev-boot-sweep 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes rev-boot-sweep {
+  0% { left: -45%; }
+  100% { left: 105%; }
+}
+
+.boot-subline {
+  font-family: var(--font-body);
+  font-size: 0.84rem;
+  font-weight: 400;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+}
+
+.axis-login-mark {
+  font-family: var(--font-mono);
+  color: var(--hud-violet);
+  letter-spacing: 0.28em;
+}
+
+.axis-login-title {
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
 .axis-task-actions {
   display: inline-flex;
   align-items: center;
@@ -5615,4 +5740,546 @@ input[type="file"]::file-selector-button:hover {
   .rd-pdf-scroll {
     padding: 12px 8px;
   }
+}
+
+/* ==========================================
+   V74 // RIMLESS SUNBURST DIGITAL WATCH DIAL
+   + CORE RITUALS CHECKLIST
+   + TOGGLEABLE ROOM BANNER / DRAWING BOARD
+   ========================================== */
+
+/* --- Rimless Sunburst Digital Watch Dial --- */
+@media (min-width: 1280px) {
+  .hud-time-container {
+    position: fixed;
+    top: 82px;
+    right: 24px;
+    z-index: 90;
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+    pointer-events: auto;
+  }
+
+  .hud-time-container > .rev-watch-dial,
+  .hud-time-container > div {
+    position: relative;
+    width: 92px;
+    height: 92px;
+    padding: 10px 8px;
+    border-radius: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    background:
+      radial-gradient(
+        circle at 50% 50%,
+        rgba(12, 12, 15, 0.24) 0%,
+        rgba(6, 6, 8, 0.56) 72%,
+        rgba(2, 2, 3, 0.78) 100%
+      ),
+      conic-gradient(
+        from 28deg,
+        #1d1e22 0deg,
+        #2c2d32 48deg,
+        #141518 112deg,
+        #28292e 176deg,
+        #16171b 238deg,
+        #2b2c31 304deg,
+        #1d1e22 360deg
+      );
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow:
+      0 12px 28px rgba(0, 0, 0, 0.46),
+      inset 0 1px 0 rgba(255, 255, 255, 0.12),
+      inset 0 -10px 18px rgba(0, 0, 0, 0.45);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    overflow: hidden;
+    transition:
+      border-color 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+      transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .hud-time-container > .rev-watch-dial::before,
+  .hud-time-container > div::before {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.045);
+    pointer-events: none;
+  }
+
+  .hud-time-container > .rev-watch-dial::after,
+  .hud-time-container > div::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: radial-gradient(
+      circle at 30% 24%,
+      rgba(255, 255, 255, 0.085) 0%,
+      transparent 52%
+    );
+    pointer-events: none;
+  }
+
+  .hud-time-container .live-clock-text {
+    position: relative;
+    z-index: 1;
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    color: var(--text-main);
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .hud-time-container .live-date-text {
+    position: relative;
+    z-index: 1;
+    font-family: var(--font-mono);
+    font-size: 0.48rem;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    line-height: 1.25;
+    color: rgba(247, 244, 238, 0.58);
+    text-align: center;
+    margin-top: 1px;
+    max-width: 72px;
+    white-space: normal;
+  }
+}
+
+/* --- Core Rituals Checklist --- */
+.axis-ritual-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.axis-ritual-check-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.022);
+  border: 1px solid var(--line-soft);
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.axis-ritual-check-row:hover {
+  background: rgba(255, 255, 255, 0.045);
+  border-color: var(--line-strong);
+}
+
+.axis-ritual-check-row.done,
+.axis-ritual-check-row.is-done,
+.axis-ritual-check-row[data-done="true"] {
+  background: rgba(162, 184, 150, 0.055);
+  border-color: rgba(162, 184, 150, 0.2);
+}
+
+.axis-ritual-check-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex: 1;
+}
+
+.axis-ritual-check-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 0.58rem;
+  line-height: 1;
+  color: var(--text-inverse);
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.axis-ritual-check-row.done .axis-ritual-check-dot,
+.axis-ritual-check-row.is-done .axis-ritual-check-dot,
+.axis-ritual-check-row[data-done="true"] .axis-ritual-check-dot {
+  background: var(--hud-optimal);
+  border-color: var(--hud-optimal);
+}
+
+.axis-ritual-check-title {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.axis-ritual-check-row.done .axis-ritual-check-title,
+.axis-ritual-check-row.is-done .axis-ritual-check-title,
+.axis-ritual-check-row[data-done="true"] .axis-ritual-check-title {
+  color: rgba(247, 244, 238, 0.74);
+}
+
+.axis-ritual-check-meta {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  margin-left: auto;
+}
+
+.axis-ritual-check-cue {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: var(--hud-violet);
+  opacity: 0.72;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.axis-ritual-check-row:hover .axis-ritual-check-cue {
+  opacity: 1;
+  transform: translateX(2px);
+}
+
+/* --- Toggleable Room Banner / Drawing Board --- */
+.rev-banner-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.rev-banner-toggle-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 13px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.022);
+  border: 1px solid var(--line-soft);
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  cursor: pointer;
+  transition:
+    background 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    color 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.rev-banner-toggle-bar:hover {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(200, 156, 100, 0.26);
+  color: var(--text-main);
+}
+
+.rev-banner-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: linear-gradient(
+    180deg,
+    rgba(16, 15, 14, 0.92),
+    rgba(10, 10, 12, 0.96)
+  );
+  border: 1px solid rgba(200, 156, 100, 0.22);
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+.rev-banner-text-display {
+  font-family: var(--font-display);
+  font-size: clamp(1.35rem, 2.5vw, 2.1rem);
+  font-weight: 600;
+  letter-spacing: 0.015em;
+  line-height: 1.32;
+  text-align: center;
+  color: var(--text-main);
+  padding: clamp(22px, 3.6vw, 40px) clamp(16px, 3vw, 28px);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.018);
+  border: 1px solid var(--line-soft);
+  word-break: break-word;
+}
+
+.rev-banner-canvas {
+  width: 100%;
+  height: 220px;
+  display: block;
+  border-radius: 10px;
+  background: #070709;
+  border: 1px solid var(--line-soft);
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.rev-banner-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.rev-banner-swatches {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.rev-banner-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  padding: 0;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.rev-banner-swatch:hover {
+  transform: scale(1.12);
+}
+
+.rev-banner-swatch.active,
+.rev-banner-swatch[aria-pressed="true"] {
+  border-color: var(--text-main);
+  box-shadow: 0 0 0 2px rgba(247, 244, 238, 0.28);
+}
+
+.rev-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.rev-banner-tools button:not(.rev-banner-swatch) {
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line-soft);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease;
+}
+
+.rev-banner-tools button:not(.rev-banner-swatch):hover,
+.rev-banner-tools button:not(.rev-banner-swatch).active {
+  background: rgba(255, 255, 255, 0.075);
+  border-color: var(--line-strong);
+  color: var(--text-main);
+}
+
+/* Integration glue for Core Rituals checklist & Banner sub-elements */
+.axis-ritual-checklist-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.axis-ritual-checklist-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.axis-ritual-checklist-count {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.axis-ritual-open-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.axis-ritual-open-btn:hover {
+  color: var(--text-main);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.axis-ritual-checklist-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.axis-ritual-check-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.03);
+  color: #060608;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.axis-ritual-check-btn.is-checked {
+  background: var(--hud-optimal);
+  border-color: var(--hud-optimal);
+}
+
+.axis-ritual-check-status {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.rev-banner-toggle-btn {
+  align-self: flex-start;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px dashed var(--line-strong);
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.rev-banner-toggle-btn:hover {
+  color: var(--text-main);
+  border-color: rgba(200, 156, 100, 0.4);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.rev-banner-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.rev-banner-mode-group,
+.rev-banner-head-actions,
+.rev-banner-draw-tools,
+.rev-banner-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.rev-banner-mode-btn,
+.rev-banner-edit-btn,
+.rev-banner-hide-btn,
+.rev-banner-clear-btn {
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--line-soft);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.rev-banner-mode-btn.is-active {
+  background: rgba(200, 156, 100, 0.16);
+  border-color: rgba(200, 156, 100, 0.36);
+  color: var(--text-main);
+}
+
+.rev-banner-mode-btn:hover,
+.rev-banner-edit-btn:hover,
+.rev-banner-hide-btn:hover,
+.rev-banner-clear-btn:hover {
+  color: var(--text-main);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.rev-banner-text-input {
+  width: 100%;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: clamp(1.2rem, 2.6vw, 1.8rem);
+  font-weight: 500;
+  padding: 14px 16px;
+}
+
+.rev-banner-swatch {
+  background: var(--swatch-color, #c89c64);
+}
+
+.rev-banner-swatch.is-active {
+  border-color: var(--text-main);
+  box-shadow: 0 0 0 2px rgba(247, 244, 238, 0.32);
+}
+
+.rev-banner-swatch.is-eraser {
+  width: auto;
+  height: auto;
+  border-radius: 7px;
+  padding: 4px 9px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+}
+
+.rev-banner-draw-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rev-banner-draw-tools {
+  justify-content: space-between;
+  width: 100%;
 }

@@ -198,86 +198,11 @@ function renderFitnessView() {
     const container = document.getElementById('module-fitness');
     if (!container) return;
 
-    let splitOptions = Object.keys(OBSIDIAN_SPLITS).map(s => `<option value="${s}">${s}</option>`).join('');
-
     container.innerHTML = `
         <div class="cockpit-header">
             <span>FITNESS</span>
             <span class="text-sm text-muted">${renderFitnessSyncBadgeText()}</span>
         </div>
-
-        <!-- Main Lifts + Workout Log -->
-        <section class="grid grid-cols-1 md-grid-cols-2" style="gap: 20px;">
-            <div class="cockpit-card stack stack-md">
-                <div class="row flex-wrap" style="justify-content: space-between;">
-                    <span class="font-mono text-base font-semibold text-accent">MAIN LIFTS</span>
-                    <div class="row flex-wrap" style="gap: 6px;">
-                        <button class="tactical-btn" style="border-color: var(--hud-cyan);" onclick="importHistoricalData()">IMPORT</button>
-                        <button class="tactical-btn" style="border-color: var(--hud-critical); color: var(--hud-critical);" onclick="resetFitnessLogs()">CLEAR</button>
-                    </div>
-                </div>
-                <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px;">
-                    ${renderMainLiftCardsHTML()}
-                </div>
-            </div>
-
-            <div class="cockpit-card stack stack-md">
-                <div class="row flex-wrap" style="justify-content: space-between; gap: 8px;">
-                    <span class="font-mono text-base font-semibold text-accent">WORKOUT LOG</span>
-                    <div class="row flex-wrap" style="gap: 6px;">
-                        <button type="button" class="tactical-btn" style="padding: 5px 10px; font-size: 0.66rem;" onclick="loadLatestWorkoutIntoEditor()">LOAD LAST</button>
-                        <button type="button" class="tactical-btn" style="padding: 5px 10px; font-size: 0.66rem;" onclick="undoLastWorkoutSession()">UNDO LAST</button>
-                        ${fitnessServerState.editingLatestSessionId ? `<button type="button" class="tactical-btn" style="padding: 5px 10px; font-size: 0.66rem;" onclick="cancelLatestWorkoutEdit()">CANCEL EDIT</button>` : ``}
-                    </div>
-                </div>
-                ${fitnessServerState.editingLatestSessionId ? `<div class="badge badge-accent">EDITING LAST SESSION</div>` : ``}
-                <form onsubmit="handleTacticalWorkoutLog(event)" class="stack stack-sm">
-                    <div class="stack stack-sm">
-                        <label class="form-label">Split</label>
-                        <select class="tactical-select w-full" id="workout-split-select" onchange="setFitnessEditing(true); updateExerciseDropdown()" onfocus="setFitnessEditing(true)" onblur="setFitnessEditing(false)">${splitOptions}</select>
-                    </div>
-                    <div class="stack stack-sm">
-                        <label class="form-label">Exercise</label>
-                        <select class="tactical-select w-full" id="workout-exercise-select" onchange="setFitnessEditing(true); refreshSelectedExerciseMemory()" onfocus="setFitnessEditing(true)" onblur="setFitnessEditing(false)"></select>
-                    </div>
-                    <div class="stack stack-sm">
-                        <label class="form-label">Sets (reps/kg)</label>
-                        <input type="text" class="tactical-input w-full" id="workout-set-series" placeholder="10/30 10/40 10/40" onfocus="setFitnessEditing(true)" onblur="setFitnessEditing(false)" oninput="setFitnessEditing(true)">
-                        <div class="text-sm text-muted font-mono">Example: 10/30 10/40 10/40 = 3 sets. Slash format means reps/kg.</div>
-                    </div>
-                    <div class="grid grid-cols-2" style="gap: 12px;">
-                        <div class="stack stack-sm">
-                            <label class="form-label">Reps</label>
-                            <input type="number" class="tactical-input w-full" id="workout-reps" placeholder="8" min="1" max="100" value="8" onfocus="setFitnessEditing(true)" onblur="setFitnessEditing(false)" oninput="setFitnessEditing(true)">
-                        </div>
-                        <div class="stack stack-sm">
-                            <label class="form-label">KG</label>
-                            <input type="number" step="0.5" class="tactical-input w-full" id="workout-weight" placeholder="80" min="1" max="500" value="80" onfocus="setFitnessEditing(true)" onblur="setFitnessEditing(false)" oninput="setFitnessEditing(true)">
-                        </div>
-                    </div>
-                    <div class="grid grid-cols-1 md-grid-cols-3" style="gap: 12px; align-items: end;">
-                        <div class="stack stack-sm">
-                            <label class="form-label">Classification</label>
-                            <select class="tactical-select w-full" id="workout-classification" onfocus="setFitnessEditing(true)" onblur="setFitnessEditing(false)">
-                                <option value="top_set" selected>Top set</option>
-                                <option value="backoff">Backoff</option>
-                                <option value="warmup">Warm-up</option>
-                                <option value="accessory">Accessory</option>
-                            </select>
-                        </div>
-                        <div class="stack stack-sm">
-                            <label class="form-label">RIR</label>
-                            <input type="number" step="0.5" min="0" max="10" class="tactical-input w-full" id="workout-rir" placeholder="2" onfocus="setFitnessEditing(true)" onblur="setFitnessEditing(false)" oninput="setFitnessEditing(true)">
-                        </div>
-                        <label class="badge badge-muted" style="padding: 12px 14px; cursor: pointer; justify-content: center; min-height: 48px;">
-                            <input type="checkbox" id="workout-failure" onchange="setFitnessEditing(true)"> Failure
-                        </label>
-                    </div>
-                    <button type="submit" class="tactical-btn w-full" style="justify-content: center;">${fitnessServerState.editingLatestSessionId ? 'SAVE EDIT' : 'SAVE LOG'}</button>
-                </form>
-                <div id="selected-exercise-memory-panel"></div>
-            </div>
-        </section>
 
         <!-- Main Lift Chart -->
         <section class="cockpit-card stack stack-md">
@@ -293,6 +218,20 @@ function renderFitnessView() {
             </div>
             ${renderMainLiftChartHTML()}
             <div class="row flex-wrap font-mono">${renderMainLiftLegendHTML()}</div>
+        </section>
+
+        <!-- Main Lifts -->
+        <section class="cockpit-card stack stack-md">
+            <div class="row flex-wrap" style="justify-content: space-between;">
+                <span class="font-mono text-base font-semibold text-accent">MAIN LIFTS</span>
+                <div class="row flex-wrap" style="gap: 6px;">
+                    <button class="tactical-btn" style="border-color: var(--hud-cyan);" onclick="importHistoricalData()">IMPORT</button>
+                    <button class="tactical-btn" style="border-color: var(--hud-critical); color: var(--hud-critical);" onclick="resetFitnessLogs()">CLEAR</button>
+                </div>
+            </div>
+            <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px;">
+                ${renderMainLiftCardsHTML()}
+            </div>
         </section>
 
         <!-- Muscle Volume & Insights -->
@@ -323,8 +262,6 @@ function renderFitnessView() {
             </div>
         </section>
     `;
-
-    updateExerciseDropdown();
 }
 
 function renderFitnessSyncBadgeText() {

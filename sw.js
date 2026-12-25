@@ -10,19 +10,19 @@
 // install+precache, so each deploy ships atomically fresh files (no
 // index-new/scripts-stale mismatch window). The activate handler below
 // deletes the old cache automatically.
-const AXIS_SW_CACHE = 'axis-shell-v72-neck-ladder';
+const AXIS_SW_CACHE = 'revolution-shell-v74';
 const AXIS_SHELL = [
   '/',
   '/index.html',
-  '/styles.css?v=72',
+  '/styles.css?v=74',
   '/auth.js',
   '/idle.js',
   '/slider.js',
   '/supabase.js',
-  '/core.js?v=72',
+  '/core.js?v=74',
   '/modals.js',
-  '/fitness.js',
-  '/rituals.js?v=72',
+  '/fitness.js?v=74',
+  '/rituals.js?v=74',
   '/sleep.js',
   '/music.js',
   '/library.js?v=71',
@@ -53,7 +53,7 @@ self.addEventListener('activate', (event) => {
     const names = await caches.keys();
     await Promise.all(
       names
-        .filter((name) => name.startsWith('axis-shell-') && name !== AXIS_SW_CACHE)
+        .filter((name) => (name.startsWith('axis-shell-') || name.startsWith('revolution-shell-')) && name !== AXIS_SW_CACHE)
         .map((name) => caches.delete(name))
     );
     await self.clients.claim();

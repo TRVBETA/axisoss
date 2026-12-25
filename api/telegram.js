@@ -159,7 +159,7 @@ export default async function handler(req, res) {
         }
 
         if (lowered === '/ping') {
-            await safeTelegramReply(chatId, 'AXIS TELEGRAM BRIDGE ONLINE // READY', { replyMarkup: buildMainMenuInline() });
+            await safeTelegramReply(chatId, 'THE REVOLUTION // ONLINE & READY', { replyMarkup: buildMainMenuInline() });
             return res.status(200).json({ status: 'PONG' });
         }
 
@@ -764,7 +764,7 @@ function extractWorkoutBackdate(text) {
 
 function buildHelpMessage() {
     return [
-        'AXIS TELEGRAM',
+        'THE REVOLUTION',
         '',
         'Tap a button below or send text / voice.',
         '',
@@ -984,7 +984,7 @@ function buildNutritionSleepMessage() {
         'NUTRITION RETIRED // v62',
         '',
         'Food logging moved to MyFitnessPal as the single source.',
-        'Log meals + water in the MFP app — they land in AXIS via the sync (manual tap or nightly cron).',
+        'Log meals + water in the MFP app — they land in The Revolution via the sync (auto or manual tap).',
         '',
         'Everything else works: /log → workout, /done → tasks, voice → same.'
     ].join('\n');

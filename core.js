@@ -446,6 +446,284 @@ function renderCoreHome() {
   renderCoreHomeNow();
 }
 
+let revBannerState = {
+  open: localStorage.getItem("rev_banner_open") === "true",
+  mode: localStorage.getItem("rev_banner_mode") === "draw" ? "draw" : "text",
+  text: localStorage.getItem("rev_banner_text") || "",
+  editingText: false,
+  tool: "pen", // 'pen' | 'eraser'
+  color: "#c89c64",
+  isDrawing: false,
+};
+
+function renderRevBannerHTML() {
+  if (!revBannerState.open) {
+    return `
+        <section id="rev-banner-wrap" class="rev-banner-wrap is-collapsed">
+            <button type="button" class="rev-banner-toggle-btn" onclick="toggleRevBannerOpen(true)">+ Wall banner</button>
+        </section>
+    `;
+  }
+
+  const isText = revBannerState.mode !== "draw";
+  const isPen = revBannerState.tool !== "eraser";
+  const color = revBannerState.color || "#c89c64";
+
+  const bodyHTML = isText
+    ? `
+        <div class="rev-banner-text-body">
+            ${
+              revBannerState.editingText
+                ? `<input id="rev-banner-text-input" class="rev-banner-text-input" type="text" maxlength="160" autocomplete="off" placeholder="Write your room banner…" value="${escapeHtml(revBannerState.text)}" oninput="updateRevBannerText(this.value)" onkeydown="handleRevBannerTextKey(event)" onblur="finishRevBannerTextEdit()" />`
+                : `<div class="rev-banner-text-display ${!revBannerState.text ? "is-empty" : ""}" role="button" tabindex="0" onclick="startRevBannerTextEdit()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();startRevBannerTextEdit();}" title="Click to edit banner text">${revBannerState.text ? escapeHtml(revBannerState.text) : "Click to pin a room banner…"}</div>`
+            }
+        </div>
+    `
+    : `
+        <div class="rev-banner-draw-body">
+            <div class="rev-banner-draw-tools">
+                <div class="rev-banner-swatches">
+                    <button type="button" class="rev-banner-swatch ${isPen && color === "#c89c64" ? "is-active" : ""}" data-tool="pen" data-color="#c89c64" style="--swatch-color: #c89c64;" aria-label="Sand" title="Sand" onclick="setRevBannerTool('pen', '#c89c64')"></button>
+                    <button type="button" class="rev-banner-swatch ${isPen && color === "#f7f4ee" ? "is-active" : ""}" data-tool="pen" data-color="#f7f4ee" style="--swatch-color: #f7f4ee;" aria-label="Cream" title="Cream" onclick="setRevBannerTool('pen', '#f7f4ee')"></button>
+                    <button type="button" class="rev-banner-swatch ${isPen && color === "#c27d68" ? "is-active" : ""}" data-tool="pen" data-color="#c27d68" style="--swatch-color: #c27d68;" aria-label="Rose" title="Rose" onclick="setRevBannerTool('pen', '#c27d68')"></button>
+                    <button type="button" class="rev-banner-swatch is-eraser ${!isPen ? "is-active" : ""}" data-tool="eraser" aria-label="Eraser" title="Eraser" onclick="setRevBannerTool('eraser')">Eraser</button>
+                </div>
+                <button type="button" class="tactical-btn tactical-btn-sm rev-banner-clear-btn" onclick="clearRevBannerCanvas()">Clear</button>
+            </div>
+            <div class="rev-banner-canvas-wrap">
+                <canvas id="rev-banner-canvas" class="rev-banner-canvas" width="900" height="240"></canvas>
+            </div>
+        </div>
+    `;
+
+  return `
+        <section id="rev-banner-wrap" class="rev-banner-wrap is-open">
+            <div class="cockpit-card rev-banner-card">
+                <div class="rev-banner-head">
+                    <div class="rev-banner-mode-group" role="tablist" aria-label="Wall banner mode">
+                        <button type="button" class="rev-banner-mode-btn ${isText ? "is-active" : ""}" onclick="setRevBannerMode('text')">Banner</button>
+                        <button type="button" class="rev-banner-mode-btn ${!isText ? "is-active" : ""}" onclick="setRevBannerMode('draw')">Draw</button>
+                    </div>
+                    <div class="rev-banner-head-actions">
+                        ${isText && !revBannerState.editingText ? `<button type="button" class="tactical-btn tactical-btn-sm rev-banner-edit-btn" onclick="startRevBannerTextEdit()">Edit</button>` : ""}
+                        <button type="button" class="tactical-btn tactical-btn-sm rev-banner-hide-btn" onclick="toggleRevBannerOpen(false)">Hide</button>
+                    </div>
+                </div>
+                ${bodyHTML}
+            </div>
+        </section>
+    `;
+}
+
+function renderRevBannerOnly() {
+  const wrap = document.getElementById("rev-banner-wrap");
+  if (!wrap) {
+    renderCoreHome();
+    return;
+  }
+  wrap.outerHTML = renderRevBannerHTML();
+  if (revBannerState.open && revBannerState.mode === "draw") {
+    initRevBannerCanvas();
+  }
+}
+
+function toggleRevBannerOpen(flag) {
+  revBannerState.open = !!flag;
+  if (!revBannerState.open) {
+    revBannerState.editingText = false;
+    revBannerState.isDrawing = false;
+  }
+  try {
+    localStorage.setItem("rev_banner_open", revBannerState.open ? "true" : "false");
+  } catch {}
+  renderRevBannerOnly();
+}
+
+function setRevBannerMode(mode) {
+  const next = mode === "draw" ? "draw" : "text";
+  if (revBannerState.mode === next) return;
+  revBannerState.mode = next;
+  revBannerState.editingText = false;
+  revBannerState.isDrawing = false;
+  try {
+    localStorage.setItem("rev_banner_mode", next);
+  } catch {}
+  renderRevBannerOnly();
+}
+
+function startRevBannerTextEdit() {
+  revBannerState.editingText = true;
+  renderRevBannerOnly();
+  const input = document.getElementById("rev-banner-text-input");
+  if (input) {
+    input.focus();
+    const len = input.value.length;
+    try {
+      input.setSelectionRange(len, len);
+    } catch {}
+  }
+}
+
+function updateRevBannerText(value) {
+  revBannerState.text = String(value || "");
+  try {
+    localStorage.setItem("rev_banner_text", revBannerState.text);
+  } catch {}
+}
+
+function handleRevBannerTextKey(e) {
+  if (e.key === "Enter" || e.key === "Escape") {
+    e.preventDefault();
+    finishRevBannerTextEdit();
+  }
+}
+
+function finishRevBannerTextEdit() {
+  if (!revBannerState.editingText) return;
+  revBannerState.text = String(revBannerState.text || "").trim();
+  revBannerState.editingText = false;
+  try {
+    localStorage.setItem("rev_banner_text", revBannerState.text);
+  } catch {}
+  renderRevBannerOnly();
+}
+
+function setRevBannerTool(tool, color) {
+  revBannerState.tool = tool === "eraser" ? "eraser" : "pen";
+  if (color) revBannerState.color = color;
+  const swatches = document.querySelectorAll("#rev-banner-wrap .rev-banner-swatch");
+  swatches.forEach((btn) => {
+    const btnTool = btn.getAttribute("data-tool");
+    const btnColor = btn.getAttribute("data-color");
+    const active =
+      revBannerState.tool === "eraser"
+        ? btnTool === "eraser"
+        : btnTool === "pen" && btnColor === revBannerState.color;
+    btn.classList.toggle("is-active", active);
+  });
+}
+
+function clearRevBannerCanvas() {
+  const canvas = document.getElementById("rev-banner-canvas");
+  if (canvas) {
+    const ctx = canvas.getContext("2d");
+    if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+  }
+  try {
+    localStorage.removeItem("rev_banner_drawing");
+  } catch {}
+}
+
+function initRevBannerCanvas() {
+  const canvas = document.getElementById("rev-banner-canvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  canvas.style.touchAction = "none";
+
+  // Restore saved drawing
+  try {
+    const saved = localStorage.getItem("rev_banner_drawing");
+    if (saved) {
+      const img = new Image();
+      img.onload = () => {
+        ctx.save();
+        ctx.globalCompositeOperation = "source-over";
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        ctx.restore();
+      };
+      img.src = saved;
+    }
+  } catch {}
+
+  if (canvas.dataset.revBound === "1") return;
+  canvas.dataset.revBound = "1";
+
+  let activePointerId = null;
+  let lastPt = null;
+  let midPt = null;
+
+  function getLogicalPoint(e) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = rect.width ? canvas.width / rect.width : 1;
+    const scaleY = rect.height ? canvas.height / rect.height : 1;
+    return {
+      x: (e.clientX - rect.left) * scaleX,
+      y: (e.clientY - rect.top) * scaleY,
+    };
+  }
+
+  function applyStrokeStyle() {
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    if (revBannerState.tool === "eraser") {
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.strokeStyle = "rgba(0,0,0,1)";
+      ctx.fillStyle = "rgba(0,0,0,1)";
+      ctx.lineWidth = 20;
+    } else {
+      ctx.globalCompositeOperation = "source-over";
+      ctx.strokeStyle = revBannerState.color || "#c89c64";
+      ctx.fillStyle = revBannerState.color || "#c89c64";
+      ctx.lineWidth = 3.5;
+    }
+  }
+
+  function saveCanvasDrawing() {
+    try {
+      localStorage.setItem("rev_banner_drawing", canvas.toDataURL("image/png"));
+    } catch {}
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
+    e.preventDefault();
+    activePointerId = e.pointerId;
+    revBannerState.isDrawing = true;
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch {}
+    const pt = getLogicalPoint(e);
+    lastPt = pt;
+    midPt = pt;
+    applyStrokeStyle();
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, ctx.lineWidth / 2, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (!revBannerState.isDrawing || e.pointerId !== activePointerId || !lastPt) return;
+    e.preventDefault();
+    const pt = getLogicalPoint(e);
+    const nextMid = { x: (lastPt.x + pt.x) / 2, y: (lastPt.y + pt.y) / 2 };
+    applyStrokeStyle();
+    ctx.beginPath();
+    ctx.moveTo(midPt.x, midPt.y);
+    ctx.quadraticCurveTo(lastPt.x, lastPt.y, nextMid.x, nextMid.y);
+    ctx.stroke();
+    lastPt = pt;
+    midPt = nextMid;
+  });
+
+  function endStroke(e) {
+    if (!revBannerState.isDrawing || (activePointerId !== null && e.pointerId !== activePointerId)) return;
+    revBannerState.isDrawing = false;
+    activePointerId = null;
+    lastPt = null;
+    midPt = null;
+    try {
+      canvas.releasePointerCapture(e.pointerId);
+    } catch {}
+    saveCanvasDrawing();
+  }
+
+  canvas.addEventListener("pointerup", endStroke);
+  canvas.addEventListener("pointercancel", endStroke);
+}
+
 function renderCoreHomeNow() {
   const container = document.getElementById("module-core");
   if (!container) return;
@@ -469,6 +747,8 @@ function renderCoreHomeNow() {
   const destinyActive = Number(todayTelemetry.destinyTier || 0) > 0;
 
   container.innerHTML = `
+        ${renderRevBannerHTML()}
+
         <section class="axis-hero-grid">
             <div class="cockpit-card axis-score-card">
                 <div class="axis-panel-head">
@@ -615,6 +895,10 @@ function renderCoreHomeNow() {
             </div>
         </section>
     `;
+
+  if (revBannerState.open && revBannerState.mode === "draw") {
+    initRevBannerCanvas();
+  }
 }
 
 function toRoman(n) {
@@ -1081,29 +1365,47 @@ function renderCoreRitualsStripHTML(ritualsList = null) {
     : (coreDataState.todos || []).filter((todo) => todo.task_kind === "ritual");
   const customDone = rituals.filter((r) => r.is_done).length;
   const customTotal = rituals.length;
-  const summary =
-    window.axisRituals && typeof window.axisRituals.getSummary === "function"
-      ? window.axisRituals.getSummary()
-      : null;
-  const bodyLabel = summary ? `Body ${summary.bodyDone}/${summary.bodyTotal}` : "Body 0/5";
-  const neckLabel = summary
-    ? (summary.neckDoneToday ? `Neck L${summary.neckLevel} ✓` : `Neck L${summary.neckLevel} (${summary.neckWeek}/3)`)
-    : "Neck L1";
-  const facePm = summary?.pmFace === "acretin" ? "TRET" : summary?.pmFace === "rest" ? "REST" : "PM ·";
-  const faceAm = summary?.amSpf ? "SPF ✓" : "SPF ·";
+
+  const checklist =
+    window.axisRituals && typeof window.axisRituals.getDailyChecklist === "function"
+      ? window.axisRituals.getDailyChecklist()
+      : [
+          { key: "body", section: "body", title: "Body Work", done: false, partial: false, status: "0/5 blocks", detail: "" },
+          { key: "neck", section: "neck", title: "Neck Training", done: false, partial: false, status: "Level 1 · 0/4", detail: "" },
+          { key: "face", section: "face", title: "Face · Acretin", done: false, partial: false, status: "SPF · PM pending", detail: "" },
+        ];
+
+  const doneCount = checklist.filter((item) => item.done).length;
+  const customMeta = customTotal > 0 ? ` · Custom ${customDone}/${customTotal}` : "";
+
+  const rowsHTML = checklist
+    .map((item) => {
+      const stateClass = item.done ? "is-done" : item.partial ? "is-partial" : "";
+      const badgeClass = item.done ? "badge-optimal" : item.partial ? "badge-accent" : "badge-muted";
+      return `
+        <div class="axis-ritual-check-row ${stateClass}" role="button" tabindex="0" onclick="window.axisRituals && window.axisRituals.openSection ? window.axisRituals.openSection('${item.section}') : switchModule('rituals')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.axisRituals && window.axisRituals.openSection ? window.axisRituals.openSection('${item.section}') : switchModule('rituals');}">
+          <button type="button" class="axis-ritual-check-btn ${item.done ? "is-checked" : ""}" aria-label="Toggle ${escapeHtml(item.title)}" onclick="event.stopPropagation(); if (window.axisRituals && window.axisRituals.quickToggle) window.axisRituals.quickToggle('${item.key}');">
+            <span class="axis-ritual-check-mark">${item.done ? "✓" : ""}</span>
+          </button>
+          <span class="axis-ritual-check-title">${escapeHtml(item.title)}</span>
+          <span class="badge ${badgeClass} axis-ritual-check-status">${escapeHtml(item.status)}</span>
+        </div>
+      `;
+    })
+    .join("");
+
   return `
-    <div class="axis-rituals-bridge" onclick="switchModule('rituals')" role="button" tabindex="0">
-      <div class="row flex-wrap" style="gap: 8px; align-items: center;">
-        <span class="badge badge-cyan">Rituals</span>
-        <span class="font-mono text-sm text-main">Daily ${customDone}/${customTotal}</span>
-        <span class="text-muted">·</span>
-        <span class="font-mono text-sm text-main">${bodyLabel}</span>
-        <span class="text-muted">·</span>
-        <span class="font-mono text-sm" style="color: ${summary?.neckDoneToday ? "var(--hud-optimal)" : "var(--text-main)"};">${neckLabel}</span>
-        <span class="text-muted">·</span>
-        <span class="font-mono text-sm" style="color: ${summary?.pmFace === "acretin" ? "var(--hud-violet)" : summary?.amSpf ? "var(--hud-optimal)" : "var(--text-muted)"};">${faceAm} / ${facePm}</span>
+    <div class="axis-ritual-checklist">
+      <div class="axis-ritual-checklist-head">
+        <div class="axis-ritual-checklist-title-group">
+          <span class="badge badge-cyan">Rituals</span>
+          <span class="axis-ritual-checklist-count">${doneCount}/${checklist.length}${customMeta}</span>
+        </div>
+        <button type="button" class="tactical-btn tactical-btn-sm axis-ritual-open-btn" onclick="switchModule('rituals')">Open →</button>
       </div>
-      <span class="font-mono text-sm" style="color: var(--hud-violet); flex-shrink: 0;">Open →</span>
+      <div class="axis-ritual-checklist-rows">
+        ${rowsHTML}
+      </div>
     </div>
   `;
 }
@@ -2568,6 +2870,7 @@ function coreEditingActive() {
   if (!activeCore) return false;
   if (clipboardState.modalOpen || coreDataState.taskModalOpen) return true;
   if (clipboardState.isEditing || coreDataState.isEditing) return true;
+  if (revBannerState.editingText || revBannerState.isDrawing) return true;
   const el = document.activeElement;
   if (!el) return false;
   return (

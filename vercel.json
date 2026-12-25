@@ -6,6 +6,9 @@
     "api/daily.js": {
       "maxDuration": 300
     },
+    "api/library.js": {
+      "maxDuration": 30
+    },
     "api/telegram.js": {
       "maxDuration": 30
     }

@@ -173,7 +173,8 @@ export default async function handler(req, res) {
       const action = String(req.body?.action || '').trim().toLowerCase();
 
       if (action === 'upload-url') {
-        const bookId = String(req.body?.id || `lib-${Date.now()}`).trim();
+        const rawBookId = String(req.body?.id || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+        const bookId = rawBookId || `lib-${Date.now()}`;
         const bookType = String(req.body?.bookType || '').trim().toLowerCase();
         if (!['pdf', 'epub'].includes(bookType)) {
           return res.status(400).json({ ok: false, error: 'BOOK TYPE MUST BE PDF OR EPUB' });
