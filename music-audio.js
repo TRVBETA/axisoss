@@ -1,25 +1,81 @@
 /* ------------------------------------------
    AXIS OS // music-audio.js
-   Studio-grade procedural Web Audio engine:
-   - FM Warm Rhodes / Electric Piano
-   - Detuned Analog Pad & Plucked Keys
-   - Warm Harmonic Sub-Bass (audible on phone speakers)
-   - Algorithmic Convolver Reverb + Master Bus Compressor
-   - Velocity-sensitive Studio Drum Engine (Kick, Snare, Hat, Rim)
+   Real Multi-Sampled Studio Audio Engine:
+   - Real Yamaha C5 Salamander Grand Piano (17 samples, <= +-1 semi shift)
+   - Real MusyngKite Fender Rhodes Electric Piano (17 samples)
+   - Real Acoustic Nylon Guitar (17 samples)
+   - Real Fingered Electric Bass (9 samples)
+   - Real Studio Drum Kits (Breakbeat Acoustic + Punchy Trap/Electronic)
+   - Subtle Algorithmic Room Reverb + Master Soft Limiter
    ------------------------------------------ */
 
 (function () {
   'use strict';
 
-  class AxisMusicAudio {
+  const SAMPLE_BASE = '/audio/samples';
+
+  const KEY_SAMPLES = [
+    { file: 'C2.mp3',  midi: 36 },
+    { file: 'Eb2.mp3', midi: 39 },
+    { file: 'Gb2.mp3', midi: 42 },
+    { file: 'A2.mp3',  midi: 45 },
+    { file: 'C3.mp3',  midi: 48 },
+    { file: 'Eb3.mp3', midi: 51 },
+    { file: 'Gb3.mp3', midi: 54 },
+    { file: 'A3.mp3',  midi: 57 },
+    { file: 'C4.mp3',  midi: 60 },
+    { file: 'Eb4.mp3', midi: 63 },
+    { file: 'Gb4.mp3', midi: 66 },
+    { file: 'A4.mp3',  midi: 69 },
+    { file: 'C5.mp3',  midi: 72 },
+    { file: 'Eb5.mp3', midi: 75 },
+    { file: 'Gb5.mp3', midi: 78 },
+    { file: 'A5.mp3',  midi: 81 },
+    { file: 'C6.mp3',  midi: 84 }
+  ];
+
+  const BASS_SAMPLES = [
+    { file: 'E1.mp3',  midi: 28 },
+    { file: 'G1.mp3',  midi: 31 },
+    { file: 'Bb1.mp3', midi: 34 },
+    { file: 'Db2.mp3', midi: 37 },
+    { file: 'E2.mp3',  midi: 40 },
+    { file: 'G2.mp3',  midi: 43 },
+    { file: 'Bb2.mp3', midi: 46 },
+    { file: 'Db3.mp3', midi: 49 },
+    { file: 'E3.mp3',  midi: 52 }
+  ];
+
+  const DRUM_FILES = {
+    trap_kick:  'drums/trap_kick.mp3',
+    trap_snare: 'drums/trap_snare.mp3',
+    trap_hat:   'drums/trap_hat.mp3',
+    boom_kick:  'drums/boom_kick.mp3',
+    boom_snare: 'drums/boom_snare.mp3',
+    boom_hat:   'drums/boom_hat.mp3',
+    cr_hat:     'drums/cr_hat.mp3',
+    rim:        'drums/rim.mp3'
+  };
+
+  class AxisStudioSampler {
     constructor() {
       this.ctx = null;
       this.master = null;
       this.comp = null;
+      this.dry = null;
       this.reverb = null;
-      this.reverbGain = null;
-      this.dryGain = null;
-      this.timbre = 'rhodes'; // 'rhodes' | 'pad' | 'pluck'
+      this.reverbSend = null;
+
+      this.instrument = 'piano'; // 'piano' | 'rhodes' | 'guitar'
+      this.buffers = {
+        piano: new Map(),
+        rhodes: new Map(),
+        guitar: new Map(),
+        bass: new Map(),
+        drums: new Map()
+      };
+      this.loadPromises = new Map();
+      this.activeNodes = new Set();
 
       this.grooveTimer = null;
       this.groovePlaying = false;
@@ -27,36 +83,36 @@
       this.grooveId = 'trap_halftime';
       this.grooveBpm = 140;
       this.grooveSwing = 0;
+      this.onStatusChange = null;
     }
 
-    ensure() {
+    ensureContext() {
       if (!this.ctx) {
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return null;
         this.ctx = new AC();
 
-        // Master bus: Dry + Algorithmic Room Reverb -> Soft Compressor -> Out
         this.comp = this.ctx.createDynamicsCompressor();
-        this.comp.threshold.setValueAtTime(-14, this.ctx.currentTime);
-        this.comp.knee.setValueAtTime(18, this.ctx.currentTime);
-        this.comp.ratio.setValueAtTime(4, this.ctx.currentTime);
-        this.comp.attack.setValueAtTime(0.005, this.ctx.currentTime);
-        this.comp.release.setValueAtTime(0.18, this.ctx.currentTime);
+        this.comp.threshold.setValueAtTime(-10, this.ctx.currentTime);
+        this.comp.knee.setValueAtTime(16, this.ctx.currentTime);
+        this.comp.ratio.setValueAtTime(3.2, this.ctx.currentTime);
+        this.comp.attack.setValueAtTime(0.006, this.ctx.currentTime);
+        this.comp.release.setValueAtTime(0.22, this.ctx.currentTime);
 
         this.master = this.ctx.createGain();
-        this.master.gain.setValueAtTime(0.85, this.ctx.currentTime);
+        this.master.gain.setValueAtTime(0.92, this.ctx.currentTime);
 
-        this.dryGain = this.ctx.createGain();
-        this.dryGain.gain.setValueAtTime(0.82, this.ctx.currentTime);
+        this.dry = this.ctx.createGain();
+        this.dry.gain.setValueAtTime(0.9, this.ctx.currentTime);
 
         this.reverb = this.ctx.createConvolver();
-        this.reverb.buffer = this._buildImpulseResponse(1.65, 2.8);
-        this.reverbGain = this.ctx.createGain();
-        this.reverbGain.gain.setValueAtTime(0.28, this.ctx.currentTime);
+        this.reverb.buffer = this._buildNaturalRoomIR(1.35, 3.2);
+        this.reverbSend = this.ctx.createGain();
+        this.reverbSend.gain.setValueAtTime(0.16, this.ctx.currentTime);
 
-        this.dryGain.connect(this.comp);
-        this.reverb.connect(this.reverbGain);
-        this.reverbGain.connect(this.comp);
+        this.dry.connect(this.comp);
+        this.reverb.connect(this.reverbSend);
+        this.reverbSend.connect(this.comp);
         this.comp.connect(this.master);
         this.master.connect(this.ctx.destination);
       }
@@ -66,243 +122,258 @@
       return this.ctx;
     }
 
-    _buildImpulseResponse(durationSec = 1.6, decay = 2.6) {
+    _buildNaturalRoomIR(sec = 1.35, decay = 3.2) {
       const rate = this.ctx.sampleRate;
-      const length = Math.floor(rate * durationSec);
-      const impulse = this.ctx.createBuffer(2, length, rate);
+      const len = Math.floor(rate * sec);
+      const buf = this.ctx.createBuffer(2, len, rate);
       for (let ch = 0; ch < 2; ch++) {
-        const data = impulse.getChannelData(ch);
+        const data = buf.getChannelData(ch);
         let lp = 0;
-        for (let i = 0; i < length; i++) {
-          const env = Math.pow(1 - i / length, decay);
-          const white = Math.random() * 2 - 1;
-          // Gentle one-pole lowpass so reverb sounds warm, never fizzy
-          lp = lp * 0.72 + white * 0.28;
+        for (let i = 0; i < len; i++) {
+          const env = Math.pow(1 - i / len, decay);
+          const n = Math.random() * 2 - 1;
+          lp = lp * 0.78 + n * 0.22;
           data[i] = lp * env;
         }
       }
-      return impulse;
+      return buf;
     }
 
-    setTimbre(t) {
-      if (['rhodes', 'pad', 'pluck'].includes(t)) this.timbre = t;
+    setTimbre(inst) {
+      if (!['piano', 'rhodes', 'guitar'].includes(inst)) return;
+      this.instrument = inst;
+      this.preloadInstrument(inst);
+      if (typeof this.onStatusChange === 'function') this.onStatusChange();
     }
 
-    midiToFreq(midi) {
-      return 440 * Math.pow(2, (midi - 69) / 12);
+    getStatusLabel() {
+      const loaded = this.buffers[this.instrument]?.size || 0;
+      const names = {
+        piano: 'YAMAHA GRAND PIANO',
+        rhodes: 'FENDER RHODES EP',
+        guitar: 'ACOUSTIC NYLON GUITAR'
+      };
+      const name = names[this.instrument] || 'STUDIO SAMPLER';
+      return loaded >= 8 ? `${name} • REAL SAMPLES` : `${name} • LOADING...`;
     }
 
-    // Main musical voice (Rhodes FM / Warm Pad / Pluck)
-    playNote(midi, startOffset = 0, duration = 0.85, velocity = 0.72, overrideTimbre = null) {
-      const ctx = this.ensure();
-      if (!ctx) return;
-      const now = ctx.currentTime + Math.max(0, startOffset);
-      const freq = this.midiToFreq(midi);
-      const mode = overrideTimbre || this.timbre;
-
-      if (mode === 'pad') {
-        this._playPadVoice(ctx, freq, now, duration, velocity);
-      } else if (mode === 'pluck') {
-        this._playPluckVoice(ctx, freq, now, duration, velocity);
-      } else {
-        this._playRhodesVoice(ctx, freq, now, duration, velocity);
+    async _fetchDecode(url) {
+      const ctx = this.ensureContext();
+      if (!ctx) return null;
+      try {
+        const res = await fetch(url);
+        if (!res.ok) return null;
+        const arr = await res.arrayBuffer();
+        return await ctx.decodeAudioData(arr);
+      } catch {
+        return null;
       }
     }
 
-    // Classic FM Electric Piano (Rhodes tine + warm bell body)
-    _playRhodesVoice(ctx, freq, now, duration, velocity) {
-      const carrier = ctx.createOscillator();
-      const mod = ctx.createOscillator();
-      const modGain = ctx.createGain();
-      const subBody = ctx.createOscillator();
-      const subGain = ctx.createGain();
-      const env = ctx.createGain();
-      const filter = ctx.createBiquadFilter();
+    preloadInstrument(inst = this.instrument) {
+      if (this.loadPromises.has(inst)) return this.loadPromises.get(inst);
+      const ctx = this.ensureContext();
+      if (!ctx) return Promise.resolve();
 
-      carrier.type = 'sine';
-      carrier.frequency.setValueAtTime(freq, now);
-
-      // Tine FM modulator at 3x or 14x harmonic (warm bell attack that decays fast)
-      mod.type = 'sine';
-      mod.frequency.setValueAtTime(freq * 3, now);
-      const fmDepth = freq * (0.9 + velocity * 0.9);
-      modGain.gain.setValueAtTime(fmDepth, now);
-      modGain.gain.exponentialRampToValueAtTime(Math.max(1, freq * 0.04), now + 0.16);
-
-      // Subtle warm 2nd harmonic body
-      subBody.type = 'triangle';
-      subBody.frequency.setValueAtTime(freq, now);
-      subGain.gain.setValueAtTime(0.14, now);
-
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(Math.min(5200, freq * 7), now);
-      filter.frequency.exponentialRampToValueAtTime(Math.max(550, freq * 2.2), now + duration);
-
-      const peak = 0.22 * velocity;
-      env.gain.setValueAtTime(0.0001, now);
-      env.gain.linearRampToValueAtTime(peak, now + 0.008);
-      env.gain.exponentialRampToValueAtTime(peak * 0.48, now + 0.18);
-      env.gain.exponentialRampToValueAtTime(0.0001, now + duration + 0.15);
-
-      mod.connect(modGain);
-      modGain.connect(carrier.frequency);
-      carrier.connect(filter);
-      subBody.connect(subGain);
-      subGain.connect(filter);
-      filter.connect(env);
-      env.connect(this.dryGain);
-      env.connect(this.reverb);
-
-      carrier.start(now);
-      mod.start(now);
-      subBody.start(now);
-      const stopAt = now + duration + 0.2;
-      carrier.stop(stopAt);
-      mod.stop(stopAt);
-      subBody.stop(stopAt);
+      const p = (async () => {
+        const map = this.buffers[inst];
+        const jobs = KEY_SAMPLES.map(async (s) => {
+          if (map.has(s.midi)) return;
+          const buf = await this._fetchDecode(`${SAMPLE_BASE}/${inst}/${s.file}`);
+          if (buf) map.set(s.midi, buf);
+        });
+        await Promise.allSettled(jobs);
+        if (typeof this.onStatusChange === 'function') this.onStatusChange();
+      })();
+      this.loadPromises.set(inst, p);
+      return p;
     }
 
-    // Lush Juno/Psych Analog Pad (detuned dual sawtooth through warm lowpass)
-    _playPadVoice(ctx, freq, now, duration, velocity) {
-      const oscA = ctx.createOscillator();
-      const oscB = ctx.createOscillator();
-      const filter = ctx.createBiquadFilter();
-      const env = ctx.createGain();
-
-      oscA.type = 'sawtooth';
-      oscB.type = 'sawtooth';
-      oscA.frequency.setValueAtTime(freq * 0.996, now);
-      oscB.frequency.setValueAtTime(freq * 1.004, now);
-
-      filter.type = 'lowpass';
-      filter.Q.setValueAtTime(1.4, now);
-      filter.frequency.setValueAtTime(520, now);
-      filter.frequency.linearRampToValueAtTime(1450, now + Math.min(0.28, duration * 0.4));
-      filter.frequency.exponentialRampToValueAtTime(480, now + duration + 0.25);
-
-      const peak = 0.13 * velocity;
-      env.gain.setValueAtTime(0.0001, now);
-      env.gain.linearRampToValueAtTime(peak, now + 0.08);
-      env.gain.setValueAtTime(peak * 0.85, now + Math.max(0.1, duration * 0.72));
-      env.gain.exponentialRampToValueAtTime(0.0001, now + duration + 0.35);
-
-      oscA.connect(filter);
-      oscB.connect(filter);
-      filter.connect(env);
-      env.connect(this.dryGain);
-      env.connect(this.reverb);
-
-      oscA.start(now);
-      oscB.start(now);
-      const stopAt = now + duration + 0.4;
-      oscA.stop(stopAt);
-      oscB.stop(stopAt);
+    preloadBass() {
+      if (this.loadPromises.has('bass')) return this.loadPromises.get('bass');
+      const p = (async () => {
+        const map = this.buffers.bass;
+        await Promise.allSettled(BASS_SAMPLES.map(async (s) => {
+          if (map.has(s.midi)) return;
+          const buf = await this._fetchDecode(`${SAMPLE_BASE}/bass/${s.file}`);
+          if (buf) map.set(s.midi, buf);
+        }));
+      })();
+      this.loadPromises.set('bass', p);
+      return p;
     }
 
-    // Tight Guitar/Synth Pluck
-    _playPluckVoice(ctx, freq, now, duration, velocity) {
+    preloadDrums() {
+      if (this.loadPromises.has('drums')) return this.loadPromises.get('drums');
+      const p = (async () => {
+        const map = this.buffers.drums;
+        await Promise.allSettled(Object.entries(DRUM_FILES).map(async ([key, rel]) => {
+          if (map.has(key)) return;
+          const buf = await this._fetchDecode(`${SAMPLE_BASE}/${rel}`);
+          if (buf) map.set(key, buf);
+        }));
+      })();
+      this.loadPromises.set('drums', p);
+      return p;
+    }
+
+    async ensureReady(inst = this.instrument) {
+      this.ensureContext();
+      await Promise.all([
+        this.preloadInstrument(inst),
+        this.preloadBass()
+      ]);
+    }
+
+    stopAllNotes() {
+      const ctx = this.ctx;
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      this.activeNodes.forEach(({ src, gain }) => {
+        try {
+          gain.gain.cancelScheduledValues(now);
+          gain.gain.setTargetAtTime(0.0001, now, 0.025);
+          src.stop(now + 0.1);
+        } catch {}
+      });
+      this.activeNodes.clear();
+    }
+
+    _findNearestSample(map, targetMidi) {
+      let bestMidi = null;
+      let bestDist = Infinity;
+      for (const midi of map.keys()) {
+        const d = Math.abs(midi - targetMidi);
+        if (d < bestDist) {
+          bestDist = d;
+          bestMidi = midi;
+        }
+      }
+      if (bestMidi === null) return null;
+      return { midi: bestMidi, buffer: map.get(bestMidi) };
+    }
+
+    _playSampled(bankName, midi, startOffset = 0, duration = 1.4, velocity = 0.8, sendReverb = true) {
+      const ctx = this.ensureContext();
+      if (!ctx) return false;
+      const map = this.buffers[bankName];
+      const hit = map ? this._findNearestSample(map, midi) : null;
+      if (!hit) return false;
+
+      const now = ctx.currentTime + Math.max(0, startOffset);
+      const src = ctx.createBufferSource();
+      src.buffer = hit.buffer;
+      src.playbackRate.setValueAtTime(Math.pow(2, (midi - hit.midi) / 12), now);
+
+      const gain = ctx.createGain();
+      const peak = Math.max(0.05, Math.min(1.0, velocity));
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(peak, now + 0.006);
+
+      // Natural damper release instead of abrupt cutoff
+      const releaseStart = now + Math.max(0.15, duration);
+      gain.gain.setValueAtTime(peak, releaseStart);
+      gain.gain.exponentialRampToValueAtTime(0.0001, releaseStart + 0.38);
+
+      src.connect(gain);
+      gain.connect(this.dry);
+      if (sendReverb) gain.connect(this.reverb);
+
+      const entry = { src, gain };
+      this.activeNodes.add(entry);
+      src.onended = () => this.activeNodes.delete(entry);
+
+      src.start(now);
+      src.stop(releaseStart + 0.42);
+      return true;
+    }
+
+    // Minimal clean fallback ONLY if sample hasn't decoded yet
+    _playFallbackTone(midi, startOffset = 0, duration = 0.8, velocity = 0.45) {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const now = ctx.currentTime + Math.max(0, startOffset);
+      const freq = 440 * Math.pow(2, (midi - 69) / 12);
       const osc = ctx.createOscillator();
-      const filter = ctx.createBiquadFilter();
-      const env = ctx.createGain();
-
-      osc.type = 'sawtooth';
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
       osc.frequency.setValueAtTime(freq, now);
-
-      filter.type = 'lowpass';
-      filter.Q.setValueAtTime(2.0, now);
-      filter.frequency.setValueAtTime(Math.min(5500, freq * 8), now);
-      filter.frequency.exponentialRampToValueAtTime(Math.max(320, freq * 1.4), now + 0.22);
-
-      const peak = 0.2 * velocity;
-      env.gain.setValueAtTime(0.0001, now);
-      env.gain.linearRampToValueAtTime(peak, now + 0.004);
-      env.gain.exponentialRampToValueAtTime(0.0001, now + Math.min(duration, 0.55));
-
-      osc.connect(filter);
-      filter.connect(env);
-      env.connect(this.dryGain);
-      env.connect(this.reverb);
-
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.18 * velocity, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(gain);
+      gain.connect(this.dry);
       osc.start(now);
-      osc.stop(now + Math.min(duration, 0.55) + 0.05);
+      osc.stop(now + duration + 0.04);
     }
 
-    // Warm Sub-Bass (fundamental + 2nd harmonic so it's audible even on phone speakers!)
-    playBass(midi, startOffset = 0, duration = 0.95, velocity = 0.72) {
-      const ctx = this.ensure();
-      if (!ctx) return;
-      const now = ctx.currentTime + Math.max(0, startOffset);
-      const freq = this.midiToFreq(midi);
-
-      const osc1 = ctx.createOscillator();
-      const osc2 = ctx.createOscillator();
-      const g2 = ctx.createGain();
-      const filter = ctx.createBiquadFilter();
-      const env = ctx.createGain();
-
-      osc1.type = 'sine';
-      osc2.type = 'triangle';
-      osc1.frequency.setValueAtTime(freq, now);
-      osc2.frequency.setValueAtTime(freq * 2, now);
-      g2.gain.setValueAtTime(0.24, now);
-
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(340, now);
-
-      const peak = 0.28 * velocity;
-      env.gain.setValueAtTime(0.0001, now);
-      env.gain.linearRampToValueAtTime(peak, now + 0.014);
-      env.gain.exponentialRampToValueAtTime(peak * 0.65, now + duration * 0.6);
-      env.gain.exponentialRampToValueAtTime(0.0001, now + duration + 0.08);
-
-      osc1.connect(filter);
-      osc2.connect(g2);
-      g2.connect(filter);
-      filter.connect(env);
-      env.connect(this.dryGain);
-
-      osc1.start(now);
-      osc2.start(now);
-      osc1.stop(now + duration + 0.12);
-      osc2.stop(now + duration + 0.12);
+    async playNote(midi, startOffset = 0, duration = 1.25, velocity = 0.8, overrideInst = null) {
+      const inst = overrideInst || this.instrument;
+      await this.ensureReady(inst);
+      const ok = this._playSampled(inst, midi, startOffset, duration, velocity, true);
+      if (!ok) this._playFallbackTone(midi, startOffset, duration, velocity);
     }
 
-    // Play a voiced chord with optional bass root + gentle strum humanization
-    playChord(notes, startOffset = 0, duration = 1.05, withBass = true) {
+    playBassNow(midi, startOffset = 0, duration = 1.1, velocity = 0.72) {
+      const ok = this._playSampled('bass', midi, startOffset, duration, velocity, false);
+      if (!ok) this._playSampled(this.instrument, midi, startOffset, duration, velocity * 0.75, false);
+    }
+
+    // Play chord with human roll + real electric bass root
+    async playChord(notes, startOffset = 0, duration = 1.35, withBass = true, stopPrev = false) {
+      await this.ensureReady(this.instrument);
+      if (stopPrev) this.stopAllNotes();
       if (!Array.isArray(notes) || !notes.length) return;
+
       if (withBass) {
-        const bassMidi = notes[0] >= 52 ? notes[0] - 12 : notes[0];
-        this.playBass(bassMidi, startOffset, duration, 0.68);
+        let bassMidi = notes[0];
+        while (bassMidi > 47) bassMidi -= 12;
+        if (bassMidi < 28) bassMidi += 12;
+        this.playBassNow(bassMidi, startOffset, duration, 0.65);
       }
-      const vel = Math.min(0.75, 1.85 / Math.max(2, notes.length));
+
+      const baseVel = this.instrument === 'piano' ? 0.68 : 0.62;
       notes.forEach((m, idx) => {
-        this.playNote(m, startOffset + idx * 0.022, duration, vel);
+        const humanRoll = idx * 0.018;
+        const voiceVel = baseVel * (idx === notes.length - 1 ? 1.06 : 0.92);
+        const ok = this._playSampled(this.instrument, m, startOffset + humanRoll, duration, voiceVel, true);
+        if (!ok) this._playFallbackTone(m, startOffset + humanRoll, duration, 0.35);
       });
     }
 
-    playScale(root, semis) {
-      this.playBass(root - 12, 0, semis.length * 0.25 + 0.4, 0.55);
+    async playScale(root, semis) {
+      await this.ensureReady(this.instrument);
+      this.stopAllNotes();
+      let bassMidi = root - 12;
+      if (bassMidi < 28) bassMidi += 12;
+      this.playBassNow(bassMidi, 0, semis.length * 0.28 + 0.6, 0.58);
       semis.forEach((s, idx) => {
-        this.playNote(root + s, idx * 0.24, 0.42, 0.72);
+        const vel = idx === 0 || idx === semis.length - 1 ? 0.82 : 0.72;
+        this._playSampled(this.instrument, root + s, idx * 0.27, 0.65, vel, true);
       });
     }
 
-    playInterval(root, semis) {
-      this.playNote(root, 0, 0.52, 0.75);
-      this.playNote(root + semis, 0.48, 0.58, 0.78);
-      // Harmonic together after
-      this.playNote(root, 1.14, 0.9, 0.62);
-      this.playNote(root + semis, 1.14, 0.9, 0.62);
+    async playInterval(root, semis) {
+      await this.ensureReady(this.instrument);
+      this.stopAllNotes();
+      this._playSampled(this.instrument, root, 0, 0.75, 0.78, true);
+      this._playSampled(this.instrument, root + semis, 0.56, 0.85, 0.82, true);
+      this._playSampled(this.instrument, root, 1.32, 1.25, 0.68, true);
+      this._playSampled(this.instrument, root + semis, 1.34, 1.25, 0.72, true);
     }
 
-    playProgression(chords, stepSec = 0.92) {
+    async playProgression(chords, stepSec = 1.05) {
+      await this.ensureReady(this.instrument);
+      this.stopAllNotes();
       chords.forEach((ch, idx) => {
-        this.playChord(ch, idx * stepSec, stepSec * 0.95, true);
+        this.playChord(ch, idx * stepSec, stepSec * 0.96, true, false);
       });
     }
 
-    // Functional Ear Training: establish key with I-IV-V-I (or i-iv-v-i), pause, then play target degree!
-    playInKeyDegree(root, isMinor, targetSemis) {
+    // Functional Ear Training: real Grand Piano cadence -> pause -> target degree
+    async playInKeyDegree(root, isMinor, targetSemis) {
+      await this.ensureReady(this.instrument);
+      this.stopAllNotes();
       const chords = isMinor
         ? [
             [root, root + 3, root + 7],
@@ -316,131 +387,86 @@
             [root + 7, root + 11, root + 14],
             [root, root + 4, root + 7]
           ];
+
       chords.forEach((ch, idx) => {
-        this.playChord(ch, idx * 0.52, 0.48, true);
+        this.playChord(ch, idx * 0.58, 0.56, true, false);
       });
-      // Pause briefly so ear settles on tonic, then play target degree
-      this.playBass(root - 12, 2.38, 1.15, 0.55);
-      this.playNote(root + targetSemis, 2.42, 1.1, 0.88, 'rhodes');
+
+      // Quiet root bass anchor + crystal-clear target note on real piano
+      let bassMidi = root - 12;
+      if (bassMidi < 28) bassMidi += 12;
+      this.playBassNow(bassMidi, 2.65, 1.45, 0.52);
+      this._playSampled(this.instrument, root + targetSemis, 2.7, 1.5, 0.9, true);
     }
 
-    // Mode in REAL musical context: root bass drone + characteristic 2-chord vamp + mini melodic phrase
-    playModeInContext(root, modeObj) {
+    async playDegreeNoteOnly(root, targetSemis) {
+      await this.ensureReady(this.instrument);
+      this.stopAllNotes();
+      let bassMidi = root - 12;
+      if (bassMidi < 28) bassMidi += 12;
+      this.playBassNow(bassMidi, 0, 1.35, 0.55);
+      this._playSampled(this.instrument, root + targetSemis, 0.04, 1.4, 0.9, true);
+    }
+
+    // Mode in REAL musical context: real bass + real piano/Rhodes 2-chord vamp + expressive melody phrase
+    async playModeInContext(root, modeObj) {
+      await this.ensureReady(this.instrument);
+      this.stopAllNotes();
       if (!modeObj) return;
       const chords = modeObj.vamp
         ? modeObj.vamp.map((iv) => iv.map((s) => root + s))
         : [[root, root + 3, root + 7]];
 
-      // 2-chord modal vamp with bass
+      // 3-bar slow natural modal vamp
       chords.forEach((ch, idx) => {
-        this.playChord(ch, idx * 0.95, 0.92, true);
+        this.playChord(ch, idx * 1.15, 1.12, true, false);
       });
-      // Short melodic phrase hitting the signature note
-      const phrase = modeObj.phrase || modeObj.semis.slice(0, 5);
+
+      // Expressive top melody highlighting the signature note
+      const phrase = modeObj.phrase || modeObj.semis.slice(0, 6);
       phrase.forEach((s, idx) => {
-        this.playNote(root + 12 + s, 0.25 + idx * 0.26, 0.38, 0.68, 'pluck');
+        const t = 0.28 + idx * 0.34;
+        const dur = idx === phrase.length - 1 ? 1.1 : 0.48;
+        this._playSampled(this.instrument, root + 12 + s, t, dur, 0.72, true);
       });
     }
 
-    playSpec(spec) {
+    // Parallel Difference Contrast: plays Root + Note A, pause, Root + Note B (e.g. b6 vs nat 6)
+    async playParallelDifference(root, semiA, semiB) {
+      await this.ensureReady(this.instrument);
+      this.stopAllNotes();
+      let bassMidi = root - 12;
+      if (bassMidi < 28) bassMidi += 12;
+      // First sound
+      this.playBassNow(bassMidi, 0, 1.05, 0.62);
+      this._playSampled(this.instrument, root, 0.02, 0.95, 0.62, true);
+      this._playSampled(this.instrument, root + semiA, 0.26, 0.95, 0.86, true);
+      // Second sound (contrast)
+      this.playBassNow(bassMidi, 1.35, 1.15, 0.62);
+      this._playSampled(this.instrument, root, 1.37, 1.05, 0.62, true);
+      this._playSampled(this.instrument, root + semiB, 1.61, 1.15, 0.88, true);
+    }
+
+    async playSpec(spec) {
       if (!spec) return;
-      if (spec.type === 'interval') this.playInterval(spec.root, spec.semis);
-      else if (spec.type === 'chord') this.playChord(spec.notes, 0, 1.15, true);
-      else if (spec.type === 'scale') this.playScale(spec.root, spec.semis);
-      else if (spec.type === 'progression') this.playProgression(spec.chords, spec.stepSec || 0.92);
+      if (spec.type === 'interval') await this.playInterval(spec.root, spec.semis);
+      else if (spec.type === 'chord') await this.playChord(spec.notes, 0, 1.45, true, true);
+      else if (spec.type === 'scale') await this.playScale(spec.root, spec.semis);
+      else if (spec.type === 'progression') await this.playProgression(spec.chords, spec.stepSec || 1.02);
     }
 
-    // Studio Drum Synth (layered punchy kick, crisp snare, velocity hats)
-    playKick(time, accent = 1) {
-      const ctx = this.ensure();
-      if (!ctx) return;
-      const osc = ctx.createOscillator();
+    // Real Sampled Drum Playback
+    _playDrumSample(key, time, gainLevel = 0.8) {
+      const ctx = this.ctx;
+      const buf = this.buffers.drums.get(key);
+      if (!ctx || !buf) return;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
       const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(160, time);
-      osc.frequency.exponentialRampToValueAtTime(46, time + 0.085);
-      osc.frequency.exponentialRampToValueAtTime(34, time + 0.22);
-
-      gain.gain.setValueAtTime(0.55 * accent, time);
-      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.24);
-
-      osc.connect(gain);
-      gain.connect(this.dryGain);
-      osc.start(time);
-      osc.stop(time + 0.26);
-
-      // Subtle click transient so kick cuts through phone speakers
-      const click = ctx.createOscillator();
-      const cGain = ctx.createGain();
-      click.type = 'triangle';
-      click.frequency.setValueAtTime(900, time);
-      click.frequency.exponentialRampToValueAtTime(120, time + 0.015);
-      cGain.gain.setValueAtTime(0.18 * accent, time);
-      cGain.gain.exponentialRampToValueAtTime(0.001, time + 0.02);
-      click.connect(cGain);
-      cGain.connect(this.dryGain);
-      click.start(time);
-      click.stop(time + 0.025);
-    }
-
-    playSnare(time, accent = 1) {
-      const ctx = this.ensure();
-      if (!ctx) return;
-      const bufferSize = Math.floor(ctx.sampleRate * 0.14);
-      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
-
-      const noise = ctx.createBufferSource();
-      noise.buffer = buffer;
-      const hp = ctx.createBiquadFilter();
-      hp.type = 'bandpass';
-      hp.frequency.setValueAtTime(2200, time);
-      hp.Q.setValueAtTime(0.7, time);
-      const nGain = ctx.createGain();
-      nGain.gain.setValueAtTime(0.28 * accent, time);
-      nGain.gain.exponentialRampToValueAtTime(0.001, time + 0.13);
-
-      noise.connect(hp);
-      hp.connect(nGain);
-      nGain.connect(this.dryGain);
-      nGain.connect(this.reverb);
-      noise.start(time);
-
-      const body = ctx.createOscillator();
-      const bGain = ctx.createGain();
-      body.type = 'triangle';
-      body.frequency.setValueAtTime(205, time);
-      body.frequency.exponentialRampToValueAtTime(115, time + 0.055);
-      bGain.gain.setValueAtTime(0.22 * accent, time);
-      bGain.gain.exponentialRampToValueAtTime(0.001, time + 0.085);
-      body.connect(bGain);
-      bGain.connect(this.dryGain);
-      body.start(time);
-      body.stop(time + 0.09);
-    }
-
-    playHat(time, accent = 1) {
-      const ctx = this.ensure();
-      if (!ctx) return;
-      const bufferSize = Math.floor(ctx.sampleRate * 0.045);
-      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
-
-      const noise = ctx.createBufferSource();
-      noise.buffer = buffer;
-      const hp = ctx.createBiquadFilter();
-      hp.type = 'highpass';
-      hp.frequency.setValueAtTime(7200, time);
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.11 * accent, time);
-      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.04);
-
-      noise.connect(hp);
-      hp.connect(gain);
-      gain.connect(this.dryGain);
-      noise.start(time);
+      gain.gain.setValueAtTime(gainLevel, time);
+      src.connect(gain);
+      gain.connect(this.dry);
+      src.start(time);
     }
 
     stopGroove() {
@@ -452,23 +478,36 @@
       this.grooveStep = 0;
     }
 
-    startGroove(grooveObj, onStep = null) {
+    async startGroove(grooveObj, onStep = null) {
       this.stopGroove();
-      const ctx = this.ensure();
+      const ctx = this.ensureContext();
       if (!ctx || !grooveObj) return;
+      await this.preloadDrums();
       this.groovePlaying = true;
       this.grooveStep = 0;
+
+      const kit = grooveObj.kit || 'trap'; // 'trap' | 'boom' | 'afro'
 
       const tick = () => {
         if (!this.groovePlaying) return;
         const step = this.grooveStep;
-        const now = ctx.currentTime + 0.02;
+        const now = ctx.currentTime + 0.025;
         const kVal = grooveObj.kick[step];
         const sVal = grooveObj.snare[step];
         const hVal = grooveObj.hat[step];
-        if (kVal) this.playKick(now, kVal === 2 ? 0.55 : 1);
-        if (sVal) this.playSnare(now, sVal === 2 ? 0.4 : 1);
-        if (hVal) this.playHat(now, step % 4 === 0 ? 1 : 0.65);
+
+        if (kVal) {
+          const kSample = kit === 'boom' ? 'boom_kick' : 'trap_kick';
+          this._playDrumSample(kSample, now, kVal === 2 ? 0.45 : 0.92);
+        }
+        if (sVal) {
+          const sSample = kit === 'afro' ? 'rim' : kit === 'boom' ? 'boom_snare' : 'trap_snare';
+          this._playDrumSample(sSample, now, sVal === 2 ? 0.3 : 0.85);
+        }
+        if (hVal) {
+          const hSample = kit === 'boom' ? 'boom_hat' : kit === 'afro' ? 'cr_hat' : 'trap_hat';
+          this._playDrumSample(hSample, now, step % 4 === 0 ? 0.58 : 0.36);
+        }
 
         if (typeof onStep === 'function') onStep(step);
 
@@ -484,5 +523,5 @@
     }
   }
 
-  window.axisMusicAudio = new AxisMusicAudio();
+  window.axisMusicAudio = new AxisStudioSampler();
 })();

@@ -80,6 +80,7 @@
   const GROOVES = [
     {
       id: 'trap_halftime',
+      kit: 'trap',
       name: 'Dark Trap / Opium (Half-time)',
       bpm: 140,
       swing: 0,
@@ -92,6 +93,7 @@
     },
     {
       id: 'boombap_swing',
+      kit: 'boom',
       name: 'Boom-Bap / Lo-Fi Pocket',
       bpm: 88,
       swing: 0.22,
@@ -104,6 +106,7 @@
     },
     {
       id: 'drill_332',
+      kit: 'trap',
       name: 'UK Drill / Tresillo Bounce (3-3-2)',
       bpm: 142,
       swing: 0,
@@ -116,6 +119,7 @@
     },
     {
       id: 'psych_groove',
+      kit: 'boom',
       name: 'Psych / Tame Impala (Linear)',
       bpm: 96,
       swing: 0.08,
@@ -128,6 +132,7 @@
     },
     {
       id: 'house_four',
+      kit: 'trap',
       name: 'House / 4-on-the-Floor',
       bpm: 124,
       swing: 0.12,
@@ -140,6 +145,7 @@
     },
     {
       id: 'afro_tresillo',
+      kit: 'afro',
       name: 'Afrobeats / Dancehall (3-3-2)',
       bpm: 104,
       swing: 0.1,
@@ -222,6 +228,20 @@
         realLife: 'Let It Be, With or Without You, hundreds of pop & melodic rap choruses.'
       },
       {
+        id: 'prog_minor_basic',
+        label: 'i → iv → v → i (Natural Minor)',
+        chords: [[0,3,7], [5,8,12], [7,10,14], [0,3,7]],
+        tip: 'Pure natural minor cycle — all 3 chords are minor (i, iv, v).',
+        realLife: 'Dark moody lo-fi, classic minor hip-hop loops.'
+      },
+      {
+        id: 'prog_major_basic',
+        label: 'I → IV → V → I (Major Cadence)',
+        chords: [[0,4,7], [5,9,12], [7,11,14], [0,4,7]],
+        tip: 'Bright baseline cadence: Home → Away → Tension → Home.',
+        realLife: 'The baseline every swapped chord is measured against.'
+      },
+      {
         id: 'prog_251',
         label: 'ii7 → V7 → Imaj7 (Jazz / Neo-Soul)',
         chords: [[2,5,9,12], [7,11,14,17], [0,4,7,11], [0,4,7,11]],
@@ -232,6 +252,14 @@
 
     // 3) Modes in REAL Musical Context (Bass + Modal Vamp + Melodic Phrase)
     modes: [
+      {
+        id: 'ionian', label: 'Ionian (Major)', compare: 'major',
+        semis: [0, 2, 4, 5, 7, 9, 11, 12],
+        vamp: [[0, 4, 7, 11], [5, 9, 12, 16], [0, 4, 7, 11]],
+        phrase: [0, 4, 5, 7, 11, 12, 7, 4],
+        tip: 'Pure bright Major — natural 3, natural 4, natural 7.',
+        realLife: 'Frank Ocean "Pink + White", Beatles "Let It Be", classic pop/soul.'
+      },
       {
         id: 'dorian', label: 'Dorian (Minor + nat 6)', compare: 'minor',
         semis: [0, 2, 3, 5, 7, 9, 10, 12],
@@ -839,11 +867,140 @@
     }
   ];
 
+  // Step-by-Step Progressive Parallel Ear Ladder (ONE STEP AT A TIME!)
+  const DOJO_STEPS = {
+    modes: [
+      {
+        id: 'm_step1', step: 1, title: 'Major vs. Minor',
+        focus: 'Lock 3 vs. b3 on the exact same root first.',
+        ids: ['ionian', 'aeolian'],
+        diff: { labelA: '3 (Major)', semiA: 4, labelB: 'b3 (Minor)', semiB: 3 }
+      },
+      {
+        id: 'm_step2', step: 2, title: 'Aeolian vs. Dorian',
+        focus: 'Same minor tonic — listen ONLY for b6 (dark) vs. nat 6 (Pigeon Dark lift).',
+        ids: ['aeolian', 'dorian'],
+        diff: { labelA: 'b6 (Aeolian)', semiA: 8, labelB: 'nat 6 (Dorian)', semiB: 9 }
+      },
+      {
+        id: 'm_step3', step: 3, title: 'Aeolian vs. Phrygian',
+        focus: 'Same minor tonic — listen ONLY for 2 (open) vs. b2 (Opium Float half-step crunch).',
+        ids: ['aeolian', 'phrygian'],
+        diff: { labelA: 'nat 2 (Aeolian)', semiA: 2, labelB: 'b2 (Phrygian)', semiB: 1 }
+      },
+      {
+        id: 'm_step4', step: 4, title: '3 Minor Modes',
+        focus: 'Aeolian vs. Dorian vs. Phrygian on the same root (your main producer territory).',
+        ids: ['aeolian', 'dorian', 'phrygian'],
+        diff: { labelA: 'b2 (Phrygian)', semiA: 1, labelB: 'nat 6 (Dorian)', semiB: 9 }
+      },
+      {
+        id: 'm_step5', step: 5, title: 'Major vs. Lydian',
+        focus: 'Same major tonic — listen ONLY for 4 (grounded) vs. #4 (Parker Room float).',
+        ids: ['ionian', 'lydian'],
+        diff: { labelA: 'nat 4 (Major)', semiA: 5, labelB: '#4 (Lydian)', semiB: 6 }
+      },
+      {
+        id: 'm_step6', step: 6, title: 'Major vs. Mixolydian',
+        focus: 'Same major tonic — listen ONLY for 7 (bright pull) vs. b7 (psych/rock bounce).',
+        ids: ['ionian', 'mixolydian'],
+        diff: { labelA: 'nat 7 (Major)', semiA: 11, labelB: 'b7 (Mixolydian)', semiB: 10 }
+      },
+      {
+        id: 'm_step7', step: 7, title: 'Phrygian vs. Hijaz',
+        focus: 'Both have b2 — listen for b3 (dark minor) vs. nat 3 (Arabic/Hijaz leap).',
+        ids: ['phrygian', 'hijaz'],
+        diff: { labelA: 'b3 (Phrygian)', semiA: 3, labelB: 'nat 3 (Hijaz)', semiB: 4 }
+      },
+      {
+        id: 'm_step8', step: 8, title: 'All 7 Modes',
+        focus: 'Full parallel modal mastery across all 7 modes.',
+        ids: ['ionian', 'dorian', 'phrygian', 'lydian', 'mixolydian', 'aeolian', 'hijaz']
+      }
+    ],
+    degrees: [
+      {
+        id: 'd_step1', step: 1, title: 'Tonic Triad (1, b3, 5)',
+        focus: 'Start with ONLY the 3 core stable notes in a minor key.',
+        ids: ['deg_1', 'deg_b3', 'deg_5'],
+        diff: { labelA: 'b3', semiA: 3, labelB: '5', semiB: 7 }
+      },
+      {
+        id: 'd_step2', step: 2, title: 'Dark Minor Core (+b6, b7)',
+        focus: 'Add the two most iconic dark hip-hop / trap gravity notes (b6 and b7).',
+        ids: ['deg_1', 'deg_b3', 'deg_5', 'deg_b6', 'deg_b7'],
+        diff: { labelA: 'b6 (pulls to 5)', semiA: 8, labelB: 'b7', semiB: 10 }
+      },
+      {
+        id: 'd_step3', step: 3, title: 'Full Natural Minor',
+        focus: 'Add 2 and 4 to complete all 7 natural minor scale degrees.',
+        ids: ['deg_1', 'deg_2', 'deg_b3', 'deg_4', 'deg_5', 'deg_b6', 'deg_b7'],
+        diff: { labelA: '2', semiA: 2, labelB: '4', semiB: 5 }
+      },
+      {
+        id: 'd_step4', step: 4, title: 'Modal Color Notes',
+        focus: 'Drill the 4 signature mode notes: b2 (Phrygian), nat 6 (Dorian), #4 (Lydian), nat 7 (Harmonic).',
+        ids: ['deg_b2', 'deg_6', 'deg_s4', 'deg_7'],
+        diff: { labelA: 'b2 (Phrygian)', semiA: 1, labelB: '#4 (Lydian)', semiB: 6 }
+      },
+      {
+        id: 'd_step5', step: 5, title: 'All 12 Degrees',
+        focus: 'Complete functional ear mastery across every note in the octave.',
+        ids: ['deg_1', 'deg_b2', 'deg_2', 'deg_b3', 'deg_3', 'deg_4', 'deg_s4', 'deg_5', 'deg_b6', 'deg_6', 'deg_b7', 'deg_7']
+      }
+    ],
+    progressions: [
+      {
+        id: 'p_step1', step: 1, title: 'Modal 2-Chord Vamps',
+        focus: 'Hear your 3 producer palettes side-by-side: Phrygian (i–bII), Dorian (i–IV), Lydian (I–II).',
+        ids: ['prog_phrygian', 'prog_dorian', 'prog_lydian']
+      },
+      {
+        id: 'p_step2', step: 2, title: 'Core Minor Loops',
+        focus: 'Tell apart the 3 big minor progressions: i–bVI–bVII–i, Andalusian (i–bVII–bVI–V), and i–iv–v–i.',
+        ids: ['prog_trap_min', 'prog_andalusian', 'prog_minor_basic']
+      },
+      {
+        id: 'p_step3', step: 3, title: 'Major & Borrowed',
+        focus: 'Hear I–IV–V–I vs. Borrowed iv (I–IV–iv–I) vs. Pop (I–V–vi–IV) vs. Neo-Soul (ii7–V7–Imaj7).',
+        ids: ['prog_major_basic', 'prog_borrowed_iv', 'prog_pop_axis', 'prog_251']
+      },
+      {
+        id: 'p_step4', step: 4, title: 'All Progressions',
+        focus: 'Identify any progression by bass movement & chord color.',
+        ids: ['prog_trap_min', 'prog_phrygian', 'prog_dorian', 'prog_lydian', 'prog_andalusian', 'prog_borrowed_iv', 'prog_pop_axis', 'prog_251']
+      }
+    ],
+    chords: [
+      {
+        id: 'c_step1', step: 1, title: 'Major vs. Minor',
+        focus: '2 choices only — make Major vs. Minor 100% automatic.',
+        ids: ['maj', 'min']
+      },
+      {
+        id: 'c_step2', step: 2, title: 'Triads + Sus2/Dim',
+        focus: 'Add Diminished (tense) and Sus2 (floating, no 3rd).',
+        ids: ['maj', 'min', 'dim', 'sus2']
+      },
+      {
+        id: 'c_step3', step: 3, title: 'Core 7th Chords',
+        focus: 'Hear Maj7 (dreamy) vs. Min7 (smooth) vs. Dom7 (pulling tension).',
+        ids: ['maj7', 'min7', 'dom7']
+      },
+      {
+        id: 'c_step4', step: 4, title: 'All Chords + Min9',
+        focus: 'Full chord quality recognition including rich Minor 9th voicings.',
+        ids: ['maj', 'min', 'dim', 'sus2', 'maj7', 'min7', 'dom7', 'min9']
+      }
+    ]
+  };
+
   window.AXIS_MUSIC_DATA = {
     CATEGORIES,
     PALETTES,
     GROOVES,
     DOJO_BANKS,
+    DOJO_STEPS,
     DECK
   };
 })();

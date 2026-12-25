@@ -6704,3 +6704,63 @@ input[type="file"]::file-selector-button:hover {
   background: rgba(200, 156, 100, 0.22);
   border-color: rgba(200, 156, 100, 0.45);
 }
+
+/* Parallel Ear Dojo — Step Ladder & A/B Study Desk */
+.axis-step-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.axis-step-chip {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line-soft);
+  background: var(--surface-soft);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.axis-step-chip.is-active {
+  border-color: var(--hud-violet);
+  color: var(--hud-violet);
+  background: var(--hud-violet-subtle);
+}
+
+.axis-step-chip.is-mastered {
+  border-color: rgba(162, 184, 150, 0.55);
+  color: var(--hud-optimal);
+  background: rgba(162, 184, 150, 0.09);
+}
+
+.axis-mastery-bar {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line-soft);
+  overflow: hidden;
+}
+
+.axis-mastery-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--hud-violet), var(--hud-optimal));
+  transition: width 0.25s ease;
+}
+
+.axis-parallel-desk {
+  background: var(--surface-soft);
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+  padding: 12px;
+}
+
+.axis-ab-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 6px;
+}

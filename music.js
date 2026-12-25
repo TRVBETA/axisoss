@@ -2,9 +2,11 @@
    AXIS OS // music.js
    Studio Brain:
    - Spaced Repetition (SM-2) with real-life track refs
-   - Adaptive Functional Ear Dojo (In-Key Degrees,
-     Progressions, Modes in Context, Chords) powered
-     by studio Web Audio engine (music-audio.js)
+   - Real Multi-Sampled Studio Sampler (Grand Piano, Rhodes,
+     Nylon Guitar, Electric Bass, Studio Drums)
+   - Step-by-Step Parallel Ear Dojo (Modes, In-Key Degrees,
+     Progressions, Chords) + Parallel A/B Study Desk +
+     Replay-vs-Pick Feedback + Mastery Persistence
    - Rhythm & Groove Lab + Blind Pocket Quiz + Tap Tempo
    - Active Listening Deconstruction Log + Sound Palettes
    Cross-device synced via /api/coredata (music-save + sync-delta).
@@ -17,6 +19,17 @@
   const LEGACY_THAWRA_KEY = 'axis_thawra_plan_state';
   const VIEW_KEY = 'axis_music_view_v2';
   const DAY_MS = 86400000;
+
+  const ROOT_OPTIONS = [
+    { label: 'E', midi: 52 },
+    { label: 'F#', midi: 54 },
+    { label: 'A', midi: 57 },
+    { label: 'C', midi: 60 },
+    { label: 'D', midi: 50 },
+    { label: 'RAND', midi: 'random' }
+  ];
+
+  const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
   window.axisPendingMusicMutation = false;
 
@@ -59,6 +72,11 @@
     return window.axisMusicAudio;
   }
 
+  function midiNoteName(midi) {
+    if (!Number.isFinite(Number(midi))) return 'F#';
+    return NOTE_NAMES[((Number(midi) % 12) + 12) % 12];
+  }
+
   function defaultState() {
     const legacy = safeParse(LEGACY_THAWRA_KEY, null);
     return {
@@ -72,6 +90,7 @@
       customCards: [],
       dailyLogs: {},
       earStats: {},
+      dojoProgress: {},
       listeningLog: [],
       thawra: {
         paletteNotes: {
@@ -100,6 +119,7 @@
       customCards: Array.isArray(src.customCards) ? [...src.customCards] : [...base.customCards],
       dailyLogs: (src.dailyLogs && typeof src.dailyLogs === 'object') ? { ...src.dailyLogs } : { ...base.dailyLogs },
       earStats: (src.earStats && typeof src.earStats === 'object') ? { ...src.earStats } : { ...base.earStats },
+      dojoProgress: (src.dojoProgress && typeof src.dojoProgress === 'object') ? { ...src.dojoProgress } : { ...base.dojoProgress },
       listeningLog: Array.isArray(src.listeningLog) ? [...src.listeningLog] : [...base.listeningLog],
       thawra: {
         paletteNotes: {
@@ -138,11 +158,19 @@
     addingCard: false,
     currentCardId: null,
 
-    // Adaptive Ear Dojo state
-    earMode: 'degrees', // degrees | progressions | modes | chords
+    // Adaptive Parallel Ear Dojo state
+    earMode: 'modes', // modes | degrees | progressions | chords
+    activeStepByMode: {
+      modes: 'm_step1',
+      degrees: 'd_step1',
+      progressions: 'p_step1',
+      chords: 'c_step1'
+    },
+    parallelRoot: 54, // F#3 default (or 'random')
     degreeMinor: true,
     earQuestion: null,
     earFeedback: null,
+    previewSelectId: '',
 
     // Groove Lab state
     grooveQuizMode: false,
@@ -213,6 +241,14 @@
   function updateSyncBadge() {
     const el = document.getElementById('axis-music-sync-badge');
     if (el) el.textContent = ui.syncMode === 'server' ? 'SYNCED' : 'LOCAL SAFE';
+  }
+
+  function updateAudioStatusLabel() {
+    const el = document.getElementById('axis-audio-status-label');
+    const eng = audio();
+    if (el && eng && typeof eng.getStatusLabel === 'function') {
+      el.textContent = eng.getStatusLabel();
+    }
   }
 
   // =====================================================
@@ -393,27 +429,74 @@
   }
 
   // =====================================================
-  // ADAPTIVE EAR DOJO ENGINE
+  // ADAPTIVE PARALLEL EAR DOJO ENGINE
   // =====================================================
   function getDojoBank(mode) {
     const banks = window.AXIS_MUSIC_DATA?.DOJO_BANKS || {};
-    return banks[mode] || banks.degrees || [];
+    return banks[mode] || banks.modes || [];
   }
 
-  // Weighted random: items with lower accuracy or never seen appear 3x more often
-  function pickAdaptiveItem(bank, avoidId = null) {
-    if (!bank.length) return null;
+  function getDojoSteps(mode) {
+    const stepsMap = window.AXIS_MUSIC_DATA?.DOJO_STEPS || {};
+    return stepsMap[mode] || [];
+  }
+
+  function getActiveStep(mode = ui.earMode) {
+    const steps = getDojoSteps(mode);
+    if (!steps.length) return null;
+    const savedId = ui.activeStepByMode[mode];
+    return steps.find((s) => s.id === savedId) || steps[0];
+  }
+
+  function getNextStep(mode = ui.earMode) {
+    const steps = getDojoSteps(mode);
+    const active = getActiveStep(mode);
+    if (!active) return null;
+    const idx = steps.findIndex((s) => s.id === active.id);
+    return idx >= 0 && idx < steps.length - 1 ? steps[idx + 1] : null;
+  }
+
+  function getStepItems(mode = ui.earMode, step = getActiveStep(mode)) {
+    const bank = getDojoBank(mode);
+    if (!step || !Array.isArray(step.ids) || !step.ids.length) return bank;
+    const byId = new Map(bank.map((x) => [x.id, x]));
+    return step.ids.map((id) => byId.get(id)).filter(Boolean);
+  }
+
+  function getStepMastery(stepId) {
+    const rec = ui.data.dojoProgress?.[stepId]?.recent;
+    const recent = Array.isArray(rec) ? rec.slice(-10) : [];
+    const correct = recent.reduce((sum, x) => sum + (x ? 1 : 0), 0);
+    const mastered = recent.length >= 8 && correct >= 8;
+    return { recent, total: recent.length, correct, mastered };
+  }
+
+  function resolveDrillRoot() {
+    if (ui.parallelRoot === 'random') {
+      return 50 + Math.floor(Math.random() * 12); // D3..C#4
+    }
+    return Number.isFinite(Number(ui.parallelRoot)) ? Number(ui.parallelRoot) : 54;
+  }
+
+  function resolvePreviewRoot() {
+    if (ui.parallelRoot === 'random') return 54; // F#3 steady preview when random drills are on
+    return Number.isFinite(Number(ui.parallelRoot)) ? Number(ui.parallelRoot) : 54;
+  }
+
+  // Weighted random scoped strictly to the current step's items
+  function pickAdaptiveItem(items, avoidId = null) {
+    if (!items.length) return null;
     const stats = ui.data.earStats || {};
-    const weighted = bank.map((item) => {
+    const weighted = items.map((item) => {
       const st = stats[item.id];
-      let weight = 2.0; // unseen default
+      let weight = 2.0;
       if (st && st.seen > 0) {
         const acc = st.right / st.seen;
-        if (acc < 0.65) weight = 4.2; // weak spot -> drill heavily
+        if (acc < 0.65) weight = 4.2;
         else if (acc < 0.85) weight = 2.0;
-        else weight = 0.8; // strong -> occasional maintenance
+        else weight = 0.8;
       }
-      if (item.id === avoidId && bank.length > 1) weight *= 0.15;
+      if (item.id === avoidId && items.length > 1) weight *= 0.25;
       return { item, weight };
     });
 
@@ -423,41 +506,48 @@
       r -= entry.weight;
       if (r <= 0) return entry.item;
     }
-    return bank[0];
+    return items[0];
+  }
+
+  function playItemInMode(mode, item, root, isMinor = ui.degreeMinor) {
+    const eng = audio();
+    if (!eng || !item) return;
+    if (mode === 'degrees') {
+      eng.playInKeyDegree(root, isMinor, item.semis);
+    } else if (mode === 'progressions') {
+      const chords = item.chords.map((c) => c.map((s) => root + s));
+      eng.playProgression(chords, 1.02);
+    } else if (mode === 'modes') {
+      eng.playModeInContext(root, item);
+    } else if (mode === 'chords') {
+      eng.playChord(item.semis.map((s) => root + s), 0, 1.35, true, true);
+    }
   }
 
   function startNewEarQuestion(autoPlay = true) {
-    const bank = getDojoBank(ui.earMode);
-    const prevId = ui.earQuestion?.item?.id || null;
-    const item = pickAdaptiveItem(bank, prevId);
-    const root = 52 + Math.floor(Math.random() * 10); // E3 to C#4 (sweet spot on Rhodes)
+    const step = getActiveStep(ui.earMode);
+    const items = getStepItems(ui.earMode, step);
+    const prevId = ui.earQuestion?.stepId === step?.id ? ui.earQuestion?.item?.id : null;
+    const item = pickAdaptiveItem(items, prevId);
+    const root = resolveDrillRoot();
     ui.earQuestion = {
       mode: ui.earMode,
+      stepId: step ? step.id : null,
       item,
       root,
-      isMinor: ui.degreeMinor
+      isMinor: ui.degreeMinor,
+      answered: false
     };
     ui.earFeedback = null;
     if (autoPlay) playCurrentEarQuestion();
   }
 
   function playCurrentEarQuestion() {
-    const eng = audio();
-    if (!eng) return;
-    if (!ui.earQuestion || ui.earQuestion.mode !== ui.earMode) startNewEarQuestion(false);
-    const { mode, item, root, isMinor } = ui.earQuestion;
-    if (!item) return;
-
-    if (mode === 'degrees') {
-      eng.playInKeyDegree(root, isMinor, item.semis);
-    } else if (mode === 'progressions') {
-      const chords = item.chords.map((c) => c.map((s) => root + s));
-      eng.playProgression(chords, 0.92);
-    } else if (mode === 'modes') {
-      eng.playModeInContext(root, item);
-    } else if (mode === 'chords') {
-      eng.playChord(item.semis.map((s) => root + s), 0, 1.25, true);
+    if (!ui.earQuestion || ui.earQuestion.mode !== ui.earMode) {
+      startNewEarQuestion(false);
     }
+    const { mode, item, root, isMinor } = ui.earQuestion;
+    playItemInMode(mode, item, root, isMinor);
   }
 
   function playEarCompareBaseline() {
@@ -478,16 +568,22 @@
           };
       eng.playModeInContext(root, baseMode);
     } else if (mode === 'degrees') {
-      // Just replay the target note against the root bass (faster re-check without full cadence)
-      eng.playBass(root - 12, 0, 0.95, 0.55);
-      eng.playNote(root + item.semis, 0.04, 0.95, 0.85, 'rhodes');
+      eng.playDegreeNoteOnly(root, item.semis);
     }
   }
 
   function answerEarQuestion(choiceId) {
     if (!ui.earQuestion || !ui.earQuestion.item) return;
+    if (ui.earQuestion.answered) return; // avoid farming mastery on double-clicks
+
     const item = ui.earQuestion.item;
+    const step = getActiveStep(ui.earMode);
+    const items = getStepItems(ui.earMode, step);
+    const chosenItem = items.find((x) => x.id === choiceId) || getDojoBank(ui.earMode).find((x) => x.id === choiceId);
     const isRight = choiceId === item.id;
+
+    ui.earQuestion.answered = true;
+
     const log = getTodayLog();
     log.earDrills = (log.earDrills || 0) + 1;
     if (isRight) log.earCorrect = (log.earCorrect || 0) + 1;
@@ -499,18 +595,28 @@
       right: prev.right + (isRight ? 1 : 0)
     };
 
+    if (step) {
+      if (!ui.data.dojoProgress) ui.data.dojoProgress = {};
+      const existing = Array.isArray(ui.data.dojoProgress[step.id]?.recent)
+        ? [...ui.data.dojoProgress[step.id].recent]
+        : [];
+      existing.push(isRight ? 1 : 0);
+      ui.data.dojoProgress[step.id] = { recent: existing.slice(-10) };
+    }
+
     ui.earFeedback = {
       isRight,
       chosen: choiceId,
+      chosenLabel: chosenItem ? chosenItem.label : choiceId,
       item
     };
     scheduleServerSave();
     renderMusicView();
   }
 
-  function getWeakSpots(bank) {
+  function getWeakSpots(items) {
     const stats = ui.data.earStats || {};
-    return bank
+    return items
       .map((item) => {
         const st = stats[item.id];
         if (!st || st.seen < 2) return null;
@@ -620,6 +726,7 @@
     const hasAudio = !!card.audio;
     const stateObj = ui.data.cards[card.id];
     const badgeState = !stateObj ? 'NEW' : stateObj.state === 'review' ? `REV • ${Math.round(stateObj.interval)}d` : 'LEARNING';
+    const instName = audio()?.instrument === 'rhodes' ? 'RHODES' : audio()?.instrument === 'guitar' ? 'GUITAR' : 'GRAND PIANO';
 
     return `
       <section class="cockpit-card axis-music-card-stage stack stack-md">
@@ -639,7 +746,7 @@
 
         ${hasAudio ? `
           <div class="row flex-wrap" style="gap: 10px; align-items: center;">
-            <button type="button" class="tactical-btn tactical-btn-primary" onclick="window.axisMusic.playCardAudio('${card.id}')">▶ PLAY ON RHODES (A)</button>
+            <button type="button" class="tactical-btn tactical-btn-primary" onclick="window.axisMusic.playCardAudio('${card.id}')">▶ PLAY ON ${instName} (A)</button>
             <span class="text-sm text-muted font-mono">Listen first, answer out loud, then flip.</span>
           </div>
         ` : ''}
@@ -742,23 +849,27 @@
 
   function renderLabView() {
     const eng = audio();
-    if (!ui.earQuestion || ui.earQuestion.mode !== ui.earMode) {
+    const steps = getDojoSteps(ui.earMode);
+    const activeStep = getActiveStep(ui.earMode);
+    const nextStep = getNextStep(ui.earMode);
+    const stepItems = getStepItems(ui.earMode, activeStep);
+    const mastery = activeStep ? getStepMastery(activeStep.id) : { recent: [], total: 0, correct: 0, mastered: false };
+
+    if (!ui.earQuestion || ui.earQuestion.mode !== ui.earMode || (activeStep && ui.earQuestion.stepId !== activeStep.id)) {
       startNewEarQuestion(false);
     }
-    const bank = getDojoBank(ui.earMode);
-    const weakSpots = getWeakSpots(bank);
+
+    const weakSpots = getWeakSpots(stepItems);
     const todayLog = getTodayLog();
     const acc = todayLog.earDrills ? Math.round((todayLog.earCorrect / todayLog.earDrills) * 100) : 0;
 
-    const grooves = window.AXIS_MUSIC_DATA?.GROOVES || [];
-    const activeGroove = grooves.find((g) => g.id === eng.grooveId) || grooves[0];
+    const previewRoot = resolvePreviewRoot();
+    const previewRootLabel = midiNoteName(previewRoot);
+    const drillRootLabel = ui.earQuestion ? midiNoteName(ui.earQuestion.root) : previewRootLabel;
+    const statusLabel = eng && typeof eng.getStatusLabel === 'function' ? eng.getStatusLabel() : 'YAMAHA GRAND PIANO';
 
-    const earModeMeta = {
-      degrees: 'Plays a real cadence first to lock your ear into the key, then plays ONE note. Identify the scale degree (how pros actually hear music).',
-      progressions: 'Plays a real 4-chord progression with bass + Rhodes. Identify the Roman numeral movement.',
-      modes: 'Plays a 2-chord modal vamp + melodic phrase over bass — not a dry scale. Compare against Natural Minor/Major.',
-      chords: 'Voiced chords on Rhodes + bass root. Weak spots automatically repeat 3x more often.'
-    };
+    const grooves = window.AXIS_MUSIC_DATA?.GROOVES || [];
+    const activeGroove = grooves.find((g) => g.id === eng?.grooveId) || grooves[0];
 
     const pianoKeys = [
       { label: 'C', midi: 60, black: false },
@@ -776,41 +887,111 @@
       { label: 'C5', midi: 72, black: false }
     ];
 
+    const selectedPreviewId = stepItems.some((x) => x.id === ui.previewSelectId)
+      ? ui.previewSelectId
+      : (stepItems[0]?.id || '');
+
     return `
       <section class="cockpit-card" style="padding: 12px 16px;">
         <div class="row flex-wrap" style="justify-content: space-between; align-items: center; gap: 10px;">
           <div class="row flex-wrap" style="gap: 8px; align-items: center;">
-            <span class="font-mono text-sm text-muted">SOUND ENGINE:</span>
-            ${['rhodes', 'pad', 'pluck'].map((t) => `
-              <button type="button" class="tactical-btn axis-music-pill ${eng.timbre === t ? 'active' : ''}" onclick="window.axisMusic.setTimbre('${t}')">${t.toUpperCase()}</button>
+            <span class="font-mono text-sm text-muted">INSTRUMENT:</span>
+            ${[
+              { id: 'piano', label: 'GRAND PIANO' },
+              { id: 'rhodes', label: 'RHODES' },
+              { id: 'guitar', label: 'NYLON GUITAR' }
+            ].map((t) => `
+              <button type="button" class="tactical-btn axis-music-pill ${eng?.instrument === t.id ? 'active' : ''}" onclick="window.axisMusic.setTimbre('${t.id}')">${t.label}</button>
             `).join('')}
           </div>
-          <span class="font-mono text-sm text-muted">REVERB + BASS BUS ACTIVE • ADAPTIVE TARGETING ON</span>
+          <span id="axis-audio-status-label" class="font-mono text-sm text-accent">${escapeHtml(statusLabel)}</span>
         </div>
       </section>
 
       <section class="grid grid-cols-1 md-grid-cols-2" style="gap: 20px; align-items: start;">
         <div class="cockpit-card stack stack-md">
           <div class="row flex-wrap" style="justify-content: space-between; align-items: center; gap: 8px;">
-            <span class="font-mono text-base font-semibold text-accent">ADAPTIVE EAR DOJO</span>
+            <span class="font-mono text-base font-semibold text-accent">PARALLEL EAR DOJO</span>
             <span class="font-mono text-sm text-muted">TODAY: ${todayLog.earCorrect || 0}/${todayLog.earDrills || 0} (${acc}%)</span>
           </div>
 
           <div class="row flex-wrap" style="gap: 6px;">
             ${[
+              { id: 'modes', label: 'MODES (PARALLEL)' },
               { id: 'degrees', label: 'IN-KEY DEGREES' },
               { id: 'progressions', label: 'PROGRESSIONS' },
-              { id: 'modes', label: 'MODES (VAMP)' },
               { id: 'chords', label: 'CHORDS' }
             ].map((m) => `
               <button type="button" class="tactical-btn axis-music-pill ${ui.earMode === m.id ? 'active' : ''}" onclick="window.axisMusic.setEarMode('${m.id}')">${m.label}</button>
             `).join('')}
           </div>
 
-          <div class="text-sm text-muted" style="line-height: 1.5;">${earModeMeta[ui.earMode]}</div>
+          ${steps.length ? `
+            <div class="axis-step-strip">
+              ${steps.map((st) => {
+                const m = getStepMastery(st.id);
+                const isAct = activeStep && st.id === activeStep.id;
+                return `
+                  <button type="button" class="axis-step-chip ${isAct ? 'is-active' : ''} ${m.mastered ? 'is-mastered' : ''}" onclick="window.axisMusic.setDojoStep('${st.id}')" title="${escapeHtml(st.title)}">
+                    STEP ${st.step}${m.mastered ? ' ✓' : ''}
+                  </button>
+                `;
+              }).join('')}
+            </div>
+
+            ${activeStep ? `
+              <div class="stack stack-sm">
+                <div class="row flex-wrap" style="justify-content: space-between; align-items: baseline; gap: 8px;">
+                  <div style="font-weight: 700; font-size: 1rem;">Step ${activeStep.step}: ${escapeHtml(activeStep.title)}</div>
+                  <span class="font-mono text-sm text-muted">${mastery.correct} / ${Math.max(10, mastery.total)} — need 8/10 to master</span>
+                </div>
+                <div class="text-sm text-muted" style="line-height: 1.5;">${escapeHtml(activeStep.focus)}</div>
+                <div class="axis-mastery-bar">
+                  <div class="axis-mastery-fill" style="width: ${Math.min(100, Math.round((mastery.correct / 10) * 100))}%;"></div>
+                </div>
+                ${mastery.mastered && nextStep ? `
+                  <button type="button" class="tactical-btn tactical-btn-primary w-full" style="justify-content: center;" onclick="window.axisMusic.setDojoStep('${nextStep.id}')">
+                    STEP MASTERED — ADVANCE TO STEP ${nextStep.step} (${escapeHtml(nextStep.title)}) →
+                  </button>
+                ` : ''}
+              </div>
+            ` : ''}
+          ` : ''}
+
+          <div class="axis-parallel-desk stack stack-sm">
+            <div class="row flex-wrap" style="justify-content: space-between; align-items: center; gap: 8px;">
+              <span class="font-mono text-sm text-muted">PARALLEL A/B DESK (SAME ROOT)</span>
+              <div class="row flex-wrap" style="gap: 4px;">
+                ${ROOT_OPTIONS.map((r) => `
+                  <button type="button" class="tactical-btn axis-music-pill ${ui.parallelRoot === r.midi ? 'active' : ''}" style="padding: 4px 8px !important;" onclick="window.axisMusic.setParallelRoot('${r.midi}')">${r.label}</button>
+                `).join('')}
+              </div>
+            </div>
+
+            ${stepItems.length <= 4 ? `
+              <div class="axis-ab-row">
+                ${stepItems.map((it) => `
+                  <button type="button" class="tactical-btn axis-music-pill" onclick="window.axisMusic.previewEarItem('${it.id}')">▶ HEAR ${previewRootLabel} ${escapeHtml(it.label.split('(')[0].trim())}</button>
+                `).join('')}
+              </div>
+            ` : `
+              <div class="row flex-wrap" style="gap: 8px; align-items: center;">
+                <select class="tactical-select flex-1" onchange="window.axisMusic.setPreviewSelect(this.value)">
+                  ${stepItems.map((it) => `<option value="${it.id}" ${it.id === selectedPreviewId ? 'selected' : ''}>${previewRootLabel} ${escapeHtml(it.label)}</option>`).join('')}
+                </select>
+                <button type="button" class="tactical-btn axis-music-pill" onclick="window.axisMusic.previewEarItem('${selectedPreviewId}')">▶ HEAR</button>
+              </div>
+            `}
+
+            ${activeStep && activeStep.diff ? `
+              <button type="button" class="tactical-btn axis-music-pill" style="border-color: var(--hud-violet); color: var(--hud-violet); justify-content: center;" onclick="window.axisMusic.playStepDiff()">
+                ▶ HEAR DIFFERENCE ON ${previewRootLabel}: ${escapeHtml(activeStep.diff.labelA)} vs ${escapeHtml(activeStep.diff.labelB)}
+              </button>
+            ` : ''}
+          </div>
 
           <div class="row flex-wrap" style="gap: 8px; align-items: center;">
-            <button type="button" class="tactical-btn tactical-btn-primary" onclick="window.axisMusic.playEar()">▶ PLAY DRILL</button>
+            <button type="button" class="tactical-btn tactical-btn-primary" onclick="window.axisMusic.playEar()">▶ PLAY DRILL (${drillRootLabel})</button>
             ${ui.earMode === 'degrees' ? `
               <button type="button" class="tactical-btn axis-music-pill" onclick="window.axisMusic.playEarCompare()">NOTE ONLY</button>
               <button type="button" class="tactical-btn axis-music-pill" onclick="window.axisMusic.toggleDegreeKey()">${ui.degreeMinor ? 'KEY: MINOR' : 'KEY: MAJOR'}</button>
@@ -822,13 +1003,19 @@
           ${ui.earFeedback ? `
             <div class="axis-music-feedback ${ui.earFeedback.isRight ? 'is-ok' : 'is-bad'} stack stack-sm">
               <div>${ui.earFeedback.isRight ? 'LOCKED IN — ' : 'MISSED — '}<strong>${escapeHtml(ui.earFeedback.item.label)}</strong></div>
-              ${ui.earFeedback.item.tip ? `<div class="text-sm" style="color:var(--text-main); opacity:0.9;">${escapeHtml(ui.earFeedback.item.tip)}</div>` : ''}
+              ${ui.earFeedback.item.tip ? `<div class="text-sm" style="color:var(--text-main); opacity:0.92;">${escapeHtml(ui.earFeedback.item.tip)}</div>` : ''}
               ${ui.earFeedback.item.realLife ? `<div class="text-sm" style="color:var(--text-muted);">REAL TRACKS: ${escapeHtml(ui.earFeedback.item.realLife)}</div>` : ''}
+              ${!ui.earFeedback.isRight ? `
+                <div class="axis-ab-row" style="margin-top: 4px;">
+                  <button type="button" class="tactical-btn axis-music-pill" style="border-color: var(--hud-optimal); color: var(--hud-optimal);" onclick="window.axisMusic.replayEarItem('${ui.earFeedback.item.id}')">▶ REPLAY CORRECT: ${escapeHtml(ui.earFeedback.item.label.split('(')[0].trim())}</button>
+                  <button type="button" class="tactical-btn axis-music-pill" style="border-color: var(--hud-critical); color: var(--hud-critical);" onclick="window.axisMusic.replayEarItem('${ui.earFeedback.chosen}')">▶ HEAR WHAT I PICKED: ${escapeHtml(ui.earFeedback.chosenLabel.split('(')[0].trim())}</button>
+                </div>
+              ` : ''}
             </div>
           ` : ''}
 
           <div class="axis-ear-grid">
-            ${bank.map((opt) => {
+            ${stepItems.map((opt) => {
               let cls = '';
               if (ui.earFeedback) {
                 if (opt.id === ui.earQuestion.item.id) cls = 'is-correct';
@@ -840,7 +1027,7 @@
 
           ${weakSpots.length ? `
             <div class="axis-music-reallife">
-              <span class="font-mono text-sm text-accent">WEAK SPOTS (3x DRILL WEIGHT) //</span>
+              <span class="font-mono text-sm text-accent">WEAK SPOTS (3x WEIGHT) //</span>
               ${weakSpots.map((w) => `${escapeHtml(w.label)} (${w.acc}%)`).join(' • ')}
             </div>
           ` : ''}
@@ -860,8 +1047,8 @@
               <select class="tactical-select flex-1" onchange="window.axisMusic.selectGroove(this.value)">
                 ${grooves.map((g) => `<option value="${g.id}" ${g.id === activeGroove.id ? 'selected' : ''}>${escapeHtml(g.name)}</option>`).join('')}
               </select>
-              <button type="button" class="tactical-btn ${eng.groovePlaying ? 'active' : 'tactical-btn-primary'}" onclick="window.axisMusic.toggleGroove()">
-                ${eng.groovePlaying ? '■ STOP' : '▶ PLAY'}
+              <button type="button" class="tactical-btn ${eng?.groovePlaying ? 'active' : 'tactical-btn-primary'}" onclick="window.axisMusic.toggleGroove()">
+                ${eng?.groovePlaying ? '■ STOP' : '▶ PLAY'}
               </button>
             </div>
 
@@ -877,12 +1064,12 @@
 
             <div class="row flex-wrap" style="gap: 14px; align-items: center;">
               <label class="font-mono text-sm text-muted" style="flex:1; min-width:120px;">
-                BPM: <strong style="color:var(--text-main);">${eng.grooveBpm}</strong>
-                <input type="range" min="65" max="175" value="${eng.grooveBpm}" style="width:100%;" oninput="window.axisMusic.setGrooveBpm(this.value)">
+                BPM: <strong style="color:var(--text-main);">${eng?.grooveBpm || 140}</strong>
+                <input type="range" min="65" max="175" value="${eng?.grooveBpm || 140}" style="width:100%;" oninput="window.axisMusic.setGrooveBpm(this.value)">
               </label>
               <label class="font-mono text-sm text-muted" style="flex:1; min-width:120px;">
-                SWING: <strong style="color:var(--text-main);">${Math.round(50 + eng.grooveSwing * 50)}%</strong>
-                <input type="range" min="0" max="32" value="${Math.round(eng.grooveSwing * 100)}" style="width:100%;" oninput="window.axisMusic.setGrooveSwing(this.value)">
+                SWING: <strong style="color:var(--text-main);">${Math.round(50 + (eng?.grooveSwing || 0) * 50)}%</strong>
+                <input type="range" min="0" max="32" value="${Math.round((eng?.grooveSwing || 0) * 100)}" style="width:100%;" oninput="window.axisMusic.setGrooveSwing(this.value)">
               </label>
             </div>
 
@@ -898,9 +1085,9 @@
               }).join('')}
             </div>
           ` : `
-            <div class="text-sm text-muted">Listen to the blind drum pattern and identify the genre/pocket by snare placement, swing, and hat grid.</div>
+            <div class="text-sm text-muted">Listen to the sampled studio drum pattern and identify the genre/pocket by snare placement, swing, and hat grid.</div>
             <div class="row flex-wrap" style="gap: 8px;">
-              <button type="button" class="tactical-btn tactical-btn-primary" onclick="window.axisMusic.playBlindGroove()">${eng.groovePlaying ? '■ STOP' : '▶ PLAY BLIND GROOVE'}</button>
+              <button type="button" class="tactical-btn tactical-btn-primary" onclick="window.axisMusic.playBlindGroove()">${eng?.groovePlaying ? '■ STOP' : '▶ PLAY BLIND GROOVE'}</button>
               <button type="button" class="tactical-btn" onclick="window.axisMusic.nextBlindGroove()">NEW GROOVE →</button>
             </div>
             ${ui.grooveQuizFeedback ? `
@@ -936,7 +1123,7 @@
 
       <section class="cockpit-card stack stack-sm">
         <div class="row flex-wrap" style="justify-content: space-between; align-items: center;">
-          <span class="font-mono text-sm font-semibold text-accent">KEY-FINDER RHODES KEYS</span>
+          <span class="font-mono text-sm font-semibold text-accent">KEY-FINDER POCKET KEYS</span>
           <span class="text-sm text-muted">Hum a song’s home note → tap to match tonic → test +3 (b3) vs +4 (3).</span>
         </div>
         <div class="axis-pocket-keys">
@@ -954,7 +1141,7 @@
       <section class="grid grid-cols-1 md-grid-cols-2" style="gap: 20px; align-items: start;">
         <div class="cockpit-card stack stack-md">
           <div class="font-mono text-base font-semibold text-accent">DECONSTRUCT A TRACK (NO FL NEEDED)</div>
-          <div class="text-sm text-muted">Turn passive listening into ear training. 3 minutes per song: tap BPM, hum the root on the Rhodes keys, name the groove, write ONE thing that makes it hit.</div>
+          <div class="text-sm text-muted">Turn passive listening into ear training. 3 minutes per song: tap BPM, hum the root on the Grand Piano keys, name the groove, write ONE thing that makes it hit.</div>
           <form onsubmit="window.axisMusic.addListeningEntry(event)" class="stack stack-sm">
             <input id="axis-listen-track" class="tactical-input w-full" placeholder="Track name" required onfocus="window.axisMusic.setEditing(true)" onblur="window.axisMusic.setEditing(false)">
             <input id="axis-listen-artist" class="tactical-input w-full" placeholder="Artist (e.g. MOND, Lucki, Tame Impala)" onfocus="window.axisMusic.setEditing(true)" onblur="window.axisMusic.setEditing(false)">
@@ -1005,7 +1192,7 @@
     return `
       <section class="cockpit-card stack stack-md">
         <div class="row flex-wrap" style="justify-content: space-between; align-items: center;">
-          <span class="font-mono text-base font-semibold text-cyan">SOUND PALETTES (RHODES + BASS ENGINE)</span>
+          <span class="font-mono text-base font-semibold text-cyan">SOUND PALETTES (REAL STUDIO SAMPLES)</span>
           <span class="font-mono text-sm text-muted">SYNCED ACROSS DEVICES</span>
         </div>
         <div class="grid grid-cols-1 md-grid-cols-3" style="gap: 16px;">
@@ -1038,8 +1225,8 @@
           <div class="font-mono text-base font-semibold text-accent">PRE-HEADPHONES STUDY PROTOCOL</div>
           <div class="stack stack-sm text-sm" style="line-height: 1.7; color: var(--text-main);">
             <div><strong>1. Daily SRS (10 min):</strong> Clear due cards + 8 new cards on phone or PC. Answer out loud. Rewrite stiff cards in your own words.</div>
-            <div><strong>2. Adaptive Ear Dojo (8 min):</strong> Start with <em>In-Key Degrees</em> (cadence → degree), then <em>Progressions</em> and <em>Modes (Vamp)</em>. Let weak spots auto-repeat until they click.</div>
-            <div><strong>3. Blind Groove + 1 Track (4 min):</strong> 3 blind groove IDs, then break down 1 real song you listen to in <em>Listen Log</em>.</div>
+            <div><strong>2. Parallel Ear Dojo (8 min):</strong> Start at <em>Step 1 (Major vs. Minor)</em> on a fixed root. Use the <em>Parallel A/B Desk</em> to hear the exact 1-note difference before drilling. Advance only when you hit 8/10.</div>
+            <div><strong>3. Blind Groove + 1 Track (4 min):</strong> 3 sampled blind groove IDs, then break down 1 real song you listen to in <em>Listen Log</em>.</div>
           </div>
         </div>
 
@@ -1100,7 +1287,10 @@
   // =====================================================
   window.axisMusic = {
     switchView(view) {
-      if (view !== 'lab') audio()?.stopGroove();
+      if (view !== 'lab') {
+        audio()?.stopGroove();
+        audio()?.stopAllNotes();
+      }
       ui.view = view;
       localStorage.setItem(VIEW_KEY, view);
       renderMusicView();
@@ -1203,11 +1393,43 @@
       scheduleServerSave();
     },
 
-    // Ear Dojo actions
+    // Parallel Ear Dojo actions
     setEarMode(mode) {
       ui.earMode = mode;
-      startNewEarQuestion(true);
+      ui.previewSelectId = '';
+      startNewEarQuestion(false);
       renderMusicView();
+    },
+    setDojoStep(stepId) {
+      ui.activeStepByMode[ui.earMode] = stepId;
+      ui.previewSelectId = '';
+      startNewEarQuestion(false);
+      renderMusicView();
+    },
+    setParallelRoot(val) {
+      ui.parallelRoot = val === 'random' ? 'random' : (Number(val) || 54);
+      if (ui.earQuestion && ui.parallelRoot !== 'random') {
+        ui.earQuestion.root = ui.parallelRoot;
+      }
+      renderMusicView();
+    },
+    setPreviewSelect(val) {
+      ui.previewSelectId = String(val || '');
+    },
+    previewEarItem(itemId) {
+      const item = getDojoBank(ui.earMode).find((x) => x.id === itemId);
+      if (!item) return;
+      playItemInMode(ui.earMode, item, resolvePreviewRoot(), ui.degreeMinor);
+    },
+    replayEarItem(itemId) {
+      const item = getDojoBank(ui.earMode).find((x) => x.id === itemId);
+      if (!item || !ui.earQuestion) return;
+      playItemInMode(ui.earMode, item, ui.earQuestion.root, ui.earQuestion.isMinor);
+    },
+    playStepDiff() {
+      const step = getActiveStep(ui.earMode);
+      if (!step || !step.diff) return;
+      audio()?.playParallelDifference(resolvePreviewRoot(), step.diff.semiA, step.diff.semiB);
     },
     toggleDegreeKey() {
       ui.degreeMinor = !ui.degreeMinor;
@@ -1284,9 +1506,7 @@
       eng.grooveId = g.id;
       eng.grooveBpm = g.bpm;
       eng.grooveSwing = g.swing;
-      if (eng.groovePlaying) {
-        eng.startGroove(g, highlightGrooveStep);
-      }
+      if (eng.groovePlaying) eng.startGroove(g, highlightGrooveStep);
       renderMusicView();
     },
     toggleGroove() {
@@ -1321,7 +1541,7 @@
       renderMusicView();
     },
     playPocketNote(midi) {
-      audio()?.playNote(midi, 0, 0.9, 0.78);
+      audio()?.playNote(midi, 0, 1.05, 0.82);
     },
 
     // Listening Log actions
@@ -1363,7 +1583,7 @@
     },
     playPaletteVamp(id) {
       const p = (window.AXIS_MUSIC_DATA?.PALETTES || []).find((x) => x.id === id);
-      if (p) audio()?.playProgression([...p.vampChords, p.vampChords[0]], 0.95);
+      if (p) audio()?.playProgression([...p.vampChords, p.vampChords[0]], 1.02);
     },
     updatePaletteNote(id, val) {
       if (!ui.data.thawra) ui.data.thawra = { paletteNotes: {}, projectNotes: {} };
@@ -1379,6 +1599,7 @@
     },
     stopAudio() {
       audio()?.stopGroove();
+      audio()?.stopAllNotes();
     }
   };
 
@@ -1393,6 +1614,13 @@
   window.initMusic = function initMusic() {
     document.removeEventListener('keydown', handleKeydown);
     document.addEventListener('keydown', handleKeydown);
+    const eng = audio();
+    if (eng) {
+      eng.onStatusChange = () => updateAudioStatusLabel();
+      // Quietly preload Grand Piano + Bass so first click is crisp real audio
+      eng.preloadInstrument('piano');
+      eng.preloadBass();
+    }
     renderMusicView();
   };
 })();
