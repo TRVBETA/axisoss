@@ -1,10 +1,13 @@
 /* ------------------------------------------
    AXIS OS // music.js
-   Built-in Spaced Repetition (Anki-style SRS),
-   Web Audio Synth & Ear Trainer, Rhythm/Groove Lab,
-   Active Listening Log, and Sound Palettes.
-   Cross-device synced via /api/coredata (music-save + sync-delta)
-   with instant localStorage fallback.
+   Studio Brain:
+   - Spaced Repetition (SM-2) with real-life track refs
+   - Adaptive Functional Ear Dojo (In-Key Degrees,
+     Progressions, Modes in Context, Chords) powered
+     by studio Web Audio engine (music-audio.js)
+   - Rhythm & Groove Lab + Blind Pocket Quiz + Tap Tempo
+   - Active Listening Deconstruction Log + Sound Palettes
+   Cross-device synced via /api/coredata (music-save + sync-delta).
    ------------------------------------------ */
 
 (function () {
@@ -52,6 +55,10 @@
     }
   }
 
+  function audio() {
+    return window.axisMusicAudio;
+  }
+
   function defaultState() {
     const legacy = safeParse(LEGACY_THAWRA_KEY, null);
     return {
@@ -64,6 +71,7 @@
       suspended: [],
       customCards: [],
       dailyLogs: {},
+      earStats: {},
       listeningLog: [],
       thawra: {
         paletteNotes: {
@@ -91,6 +99,7 @@
       suspended: Array.isArray(src.suspended) ? [...src.suspended] : [...base.suspended],
       customCards: Array.isArray(src.customCards) ? [...src.customCards] : [...base.customCards],
       dailyLogs: (src.dailyLogs && typeof src.dailyLogs === 'object') ? { ...src.dailyLogs } : { ...base.dailyLogs },
+      earStats: (src.earStats && typeof src.earStats === 'object') ? { ...src.earStats } : { ...base.earStats },
       listeningLog: Array.isArray(src.listeningLog) ? [...src.listeningLog] : [...base.listeningLog],
       thawra: {
         paletteNotes: {
@@ -113,223 +122,7 @@
   }
 
   // =====================================================
-  // WEB AUDIO ENGINE (Works offline & on cheap speakers)
-  // =====================================================
-  const audioEngine = {
-    ctx: null,
-    grooveTimer: null,
-    groovePlaying: false,
-    grooveStep: 0,
-    grooveId: 'trap_halftime',
-    grooveBpm: 140,
-    grooveSwing: 0,
-
-    ensure() {
-      if (!this.ctx) {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        if (!AC) return null;
-        this.ctx = new AC();
-      }
-      if (this.ctx.state === 'suspended') {
-        this.ctx.resume().catch(() => {});
-      }
-      return this.ctx;
-    },
-
-    midiToFreq(midi) {
-      return 440 * Math.pow(2, (midi - 69) / 12);
-    },
-
-    playNote(midi, startOffset = 0, duration = 0.55, gainPeak = 0.22) {
-      const ctx = this.ensure();
-      if (!ctx) return;
-      const now = ctx.currentTime + startOffset;
-
-      const osc1 = ctx.createOscillator();
-      const osc2 = ctx.createOscillator();
-      const filter = ctx.createBiquadFilter();
-      const gain = ctx.createGain();
-
-      // Warm electric-piano-like tone (clear even on phone speakers)
-      osc1.type = 'triangle';
-      osc2.type = 'sine';
-      const freq = this.midiToFreq(midi);
-      osc1.frequency.setValueAtTime(freq, now);
-      osc2.frequency.setValueAtTime(freq * 2, now);
-
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(2200, now);
-      filter.frequency.exponentialRampToValueAtTime(700, now + duration);
-
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(gainPeak, now + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-
-      const g2 = ctx.createGain();
-      g2.gain.setValueAtTime(0.22, now);
-
-      osc1.connect(filter);
-      osc2.connect(g2);
-      g2.connect(filter);
-      filter.connect(gain);
-      gain.connect(ctx.destination);
-
-      osc1.start(now);
-      osc2.start(now);
-      osc1.stop(now + duration + 0.03);
-      osc2.stop(now + duration + 0.03);
-    },
-
-    playChord(notes, startOffset = 0, duration = 0.95) {
-      const peak = Math.min(0.18, 0.42 / Math.max(1, notes.length));
-      notes.forEach((m, idx) => {
-        this.playNote(m, startOffset + idx * 0.025, duration, peak);
-      });
-    },
-
-    playScale(root, semis) {
-      semis.forEach((s, idx) => {
-        this.playNote(root + s, idx * 0.24, 0.36, 0.2);
-      });
-    },
-
-    playInterval(root, semis) {
-      this.playNote(root, 0, 0.42, 0.22);
-      this.playNote(root + semis, 0.44, 0.48, 0.22);
-      // Then harmonic together
-      this.playNote(root, 1.02, 0.72, 0.16);
-      this.playNote(root + semis, 1.02, 0.72, 0.16);
-    },
-
-    playProgression(chords) {
-      chords.forEach((ch, idx) => {
-        this.playChord(ch, idx * 0.85, 0.82);
-      });
-    },
-
-    playSpec(spec) {
-      if (!spec) return;
-      if (spec.type === 'interval') this.playInterval(spec.root, spec.semis);
-      else if (spec.type === 'chord') this.playChord(spec.notes, 0, 1.05);
-      else if (spec.type === 'scale') this.playScale(spec.root, spec.semis);
-      else if (spec.type === 'progression') this.playProgression(spec.chords);
-    },
-
-    // Drum synth hits for Groove Lab
-    playKick(time) {
-      const ctx = this.ensure();
-      if (!ctx) return;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(145, time);
-      osc.frequency.exponentialRampToValueAtTime(42, time + 0.11);
-      gain.gain.setValueAtTime(0.45, time);
-      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.18);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(time);
-      osc.stop(time + 0.2);
-    },
-
-    playSnare(time) {
-      const ctx = this.ensure();
-      if (!ctx) return;
-      // Short filtered noise burst + body tone
-      const bufferSize = Math.floor(ctx.sampleRate * 0.12);
-      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
-      const noise = ctx.createBufferSource();
-      noise.buffer = buffer;
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'highpass';
-      filter.frequency.setValueAtTime(1100, time);
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.24, time);
-      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.12);
-      noise.connect(filter);
-      filter.connect(gain);
-      gain.connect(ctx.destination);
-      noise.start(time);
-
-      const body = ctx.createOscillator();
-      const bGain = ctx.createGain();
-      body.type = 'triangle';
-      body.frequency.setValueAtTime(185, time);
-      body.frequency.exponentialRampToValueAtTime(110, time + 0.06);
-      bGain.gain.setValueAtTime(0.18, time);
-      bGain.gain.exponentialRampToValueAtTime(0.001, time + 0.08);
-      body.connect(bGain);
-      bGain.connect(ctx.destination);
-      body.start(time);
-      body.stop(time + 0.09);
-    },
-
-    playHat(time) {
-      const ctx = this.ensure();
-      if (!ctx) return;
-      const bufferSize = Math.floor(ctx.sampleRate * 0.04);
-      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
-      const noise = ctx.createBufferSource();
-      noise.buffer = buffer;
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'highpass';
-      filter.frequency.setValueAtTime(6500, time);
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.11, time);
-      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.038);
-      noise.connect(filter);
-      filter.connect(gain);
-      gain.connect(ctx.destination);
-      noise.start(time);
-    },
-
-    stopGroove() {
-      if (this.grooveTimer) {
-        clearTimeout(this.grooveTimer);
-        this.grooveTimer = null;
-      }
-      this.groovePlaying = false;
-      this.grooveStep = 0;
-    },
-
-    startGroove(grooveObj) {
-      this.stopGroove();
-      const ctx = this.ensure();
-      if (!ctx || !grooveObj) return;
-      this.groovePlaying = true;
-      this.grooveStep = 0;
-
-      const tick = () => {
-        if (!this.groovePlaying) return;
-        const step = this.grooveStep;
-        const now = ctx.currentTime + 0.02;
-        if (grooveObj.kick[step]) this.playKick(now);
-        if (grooveObj.snare[step]) this.playSnare(now);
-        if (grooveObj.hat[step]) this.playHat(now);
-
-        // Highlight active step cell without full rerender
-        document.querySelectorAll('.axis-groove-step').forEach((el) => {
-          el.classList.toggle('is-now', Number(el.dataset.step) === step);
-        });
-
-        const base16thMs = (60000 / this.grooveBpm) / 4;
-        const isOdd = step % 2 === 1;
-        const swingOffset = base16thMs * this.grooveSwing;
-        const delayMs = isOdd ? Math.max(40, base16thMs - swingOffset) : base16thMs + swingOffset;
-
-        this.grooveStep = (step + 1) % 16;
-        this.grooveTimer = setTimeout(tick, delayMs);
-      };
-      tick();
-    }
-  };
-
-  // =====================================================
-  // MODULE STATE
+  // MODULE UI STATE
   // =====================================================
   const ui = {
     view: localStorage.getItem(VIEW_KEY) || 'study', // study | lab | listen | plan
@@ -345,10 +138,16 @@
     addingCard: false,
     currentCardId: null,
 
-    // Ear trainer state
-    earMode: 'intervals', // intervals | chords | modes
+    // Adaptive Ear Dojo state
+    earMode: 'degrees', // degrees | progressions | modes | chords
+    degreeMinor: true,
     earQuestion: null,
     earFeedback: null,
+
+    // Groove Lab state
+    grooveQuizMode: false,
+    grooveQuizTarget: null,
+    grooveQuizFeedback: null,
 
     // Tap tempo state
     taps: [],
@@ -417,7 +216,7 @@
   }
 
   // =====================================================
-  // DECK + SRS ENGINE (SM-2 with Anki learning steps)
+  // DECK + SRS ENGINE
   // =====================================================
   function getAllCards() {
     const base = window.AXIS_MUSIC_DATA?.DECK || [];
@@ -459,14 +258,9 @@
       const key = cairoDayKey(-i);
       const log = ui.data.dailyLogs[key];
       const active = log && (log.reviewed > 0 || log.earDrills > 0 || log.listeningCount > 0);
-      if (active) {
-        streak++;
-      } else if (i === 0) {
-        // Today not done yet doesn't kill yesterday's streak
-        continue;
-      } else {
-        break;
-      }
+      if (active) streak++;
+      else if (i === 0) continue;
+      else break;
     }
     return streak;
   }
@@ -505,7 +299,6 @@
     const dueCards = due.map((x) => x.card);
     const allowedNew = fresh.slice(0, newRemaining);
 
-    // Order: ready learning → due reviews → today's new cards → waiting learning cards
     const ordered = [...readyLearning, ...dueCards, ...allowedNew, ...soonLearning];
 
     return {
@@ -545,7 +338,6 @@
 
     let next;
     if (rating === 1) {
-      // Again: requeue in 10 minutes
       next = {
         reps: 0,
         interval: 0,
@@ -601,79 +393,133 @@
   }
 
   // =====================================================
-  // EAR TRAINER ENGINE
+  // ADAPTIVE EAR DOJO ENGINE
   // =====================================================
-  const EAR_BANKS = {
-    intervals: [
-      { id: 'm2', label: 'Minor 2nd (b2)', semis: 1 },
-      { id: 'M2', label: 'Major 2nd (2)', semis: 2 },
-      { id: 'm3', label: 'Minor 3rd (b3)', semis: 3 },
-      { id: 'M3', label: 'Major 3rd (3)', semis: 4 },
-      { id: 'P4', label: 'Perfect 4th (4)', semis: 5 },
-      { id: 'TT', label: 'Tritone (#4/b5)', semis: 6 },
-      { id: 'P5', label: 'Perfect 5th (5)', semis: 7 },
-      { id: 'm6', label: 'Minor 6th (b6)', semis: 8 },
-      { id: 'M6', label: 'Major 6th (6)', semis: 9 },
-      { id: 'm7', label: 'Minor 7th (b7)', semis: 10 },
-      { id: 'M7', label: 'Major 7th (7)', semis: 11 }
-    ],
-    chords: [
-      { id: 'maj', label: 'Major Triad', semis: [0, 4, 7] },
-      { id: 'min', label: 'Minor Triad', semis: [0, 3, 7] },
-      { id: 'dim', label: 'Diminished', semis: [0, 3, 6] },
-      { id: 'maj7', label: 'Major 7th', semis: [0, 4, 7, 11] },
-      { id: 'min7', label: 'Minor 7th', semis: [0, 3, 7, 10] },
-      { id: 'dom7', label: 'Dominant 7th', semis: [0, 4, 7, 10] }
-    ],
-    modes: [
-      { id: 'ionian', label: 'Ionian (Major)', semis: [0, 2, 4, 5, 7, 9, 11, 12], compare: 'major' },
-      { id: 'dorian', label: 'Dorian (nat 6)', semis: [0, 2, 3, 5, 7, 9, 10, 12], compare: 'minor' },
-      { id: 'phrygian', label: 'Phrygian (b2)', semis: [0, 1, 3, 5, 7, 8, 10, 12], compare: 'minor' },
-      { id: 'lydian', label: 'Lydian (#4)', semis: [0, 2, 4, 6, 7, 9, 11, 12], compare: 'major' },
-      { id: 'mixolydian', label: 'Mixolydian (b7)', semis: [0, 2, 4, 5, 7, 9, 10, 12], compare: 'major' },
-      { id: 'aeolian', label: 'Aeolian (Nat Minor)', semis: [0, 2, 3, 5, 7, 8, 10, 12], compare: 'minor' }
-    ]
-  };
+  function getDojoBank(mode) {
+    const banks = window.AXIS_MUSIC_DATA?.DOJO_BANKS || {};
+    return banks[mode] || banks.degrees || [];
+  }
+
+  // Weighted random: items with lower accuracy or never seen appear 3x more often
+  function pickAdaptiveItem(bank, avoidId = null) {
+    if (!bank.length) return null;
+    const stats = ui.data.earStats || {};
+    const weighted = bank.map((item) => {
+      const st = stats[item.id];
+      let weight = 2.0; // unseen default
+      if (st && st.seen > 0) {
+        const acc = st.right / st.seen;
+        if (acc < 0.65) weight = 4.2; // weak spot -> drill heavily
+        else if (acc < 0.85) weight = 2.0;
+        else weight = 0.8; // strong -> occasional maintenance
+      }
+      if (item.id === avoidId && bank.length > 1) weight *= 0.15;
+      return { item, weight };
+    });
+
+    const total = weighted.reduce((sum, x) => sum + x.weight, 0);
+    let r = Math.random() * total;
+    for (const entry of weighted) {
+      r -= entry.weight;
+      if (r <= 0) return entry.item;
+    }
+    return bank[0];
+  }
 
   function startNewEarQuestion(autoPlay = true) {
-    const bank = EAR_BANKS[ui.earMode] || EAR_BANKS.intervals;
-    const item = bank[Math.floor(Math.random() * bank.length)];
-    const root = 52 + Math.floor(Math.random() * 12); // E3 to D#4
-    ui.earQuestion = { mode: ui.earMode, item, root };
+    const bank = getDojoBank(ui.earMode);
+    const prevId = ui.earQuestion?.item?.id || null;
+    const item = pickAdaptiveItem(bank, prevId);
+    const root = 52 + Math.floor(Math.random() * 10); // E3 to C#4 (sweet spot on Rhodes)
+    ui.earQuestion = {
+      mode: ui.earMode,
+      item,
+      root,
+      isMinor: ui.degreeMinor
+    };
     ui.earFeedback = null;
     if (autoPlay) playCurrentEarQuestion();
   }
 
   function playCurrentEarQuestion() {
-    if (!ui.earQuestion) startNewEarQuestion(false);
-    const { mode, item, root } = ui.earQuestion;
-    if (mode === 'intervals') audioEngine.playInterval(root, item.semis);
-    else if (mode === 'chords') audioEngine.playChord(item.semis.map((s) => root + s), 0, 1.0);
-    else if (mode === 'modes') audioEngine.playScale(root, item.semis);
+    const eng = audio();
+    if (!eng) return;
+    if (!ui.earQuestion || ui.earQuestion.mode !== ui.earMode) startNewEarQuestion(false);
+    const { mode, item, root, isMinor } = ui.earQuestion;
+    if (!item) return;
+
+    if (mode === 'degrees') {
+      eng.playInKeyDegree(root, isMinor, item.semis);
+    } else if (mode === 'progressions') {
+      const chords = item.chords.map((c) => c.map((s) => root + s));
+      eng.playProgression(chords, 0.92);
+    } else if (mode === 'modes') {
+      eng.playModeInContext(root, item);
+    } else if (mode === 'chords') {
+      eng.playChord(item.semis.map((s) => root + s), 0, 1.25, true);
+    }
   }
 
   function playEarCompareBaseline() {
-    if (!ui.earQuestion || ui.earQuestion.mode !== 'modes') return;
-    const { item, root } = ui.earQuestion;
-    const baseSemis = item.compare === 'major'
-      ? [0, 2, 4, 5, 7, 9, 11, 12]
-      : [0, 2, 3, 5, 7, 8, 10, 12];
-    audioEngine.playScale(root, baseSemis);
+    const eng = audio();
+    if (!eng || !ui.earQuestion) return;
+    const { mode, item, root } = ui.earQuestion;
+    if (mode === 'modes') {
+      const baseMode = item.compare === 'major'
+        ? {
+            semis: [0, 2, 4, 5, 7, 9, 11, 12],
+            vamp: [[0, 4, 7, 11], [5, 9, 12, 16], [0, 4, 7, 11]],
+            phrase: [0, 4, 5, 7, 11, 7, 4]
+          }
+        : {
+            semis: [0, 2, 3, 5, 7, 8, 10, 12],
+            vamp: [[0, 3, 7, 10], [-4, 0, 3, 7], [0, 3, 7, 10]],
+            phrase: [0, 3, 5, 7, 8, 7, 3]
+          };
+      eng.playModeInContext(root, baseMode);
+    } else if (mode === 'degrees') {
+      // Just replay the target note against the root bass (faster re-check without full cadence)
+      eng.playBass(root - 12, 0, 0.95, 0.55);
+      eng.playNote(root + item.semis, 0.04, 0.95, 0.85, 'rhodes');
+    }
   }
 
   function answerEarQuestion(choiceId) {
-    if (!ui.earQuestion) return;
-    const isRight = choiceId === ui.earQuestion.item.id;
+    if (!ui.earQuestion || !ui.earQuestion.item) return;
+    const item = ui.earQuestion.item;
+    const isRight = choiceId === item.id;
     const log = getTodayLog();
     log.earDrills = (log.earDrills || 0) + 1;
     if (isRight) log.earCorrect = (log.earCorrect || 0) + 1;
+
+    if (!ui.data.earStats) ui.data.earStats = {};
+    const prev = ui.data.earStats[item.id] || { seen: 0, right: 0 };
+    ui.data.earStats[item.id] = {
+      seen: prev.seen + 1,
+      right: prev.right + (isRight ? 1 : 0)
+    };
+
     ui.earFeedback = {
       isRight,
       chosen: choiceId,
-      answerLabel: ui.earQuestion.item.label
+      item
     };
     scheduleServerSave();
     renderMusicView();
+  }
+
+  function getWeakSpots(bank) {
+    const stats = ui.data.earStats || {};
+    return bank
+      .map((item) => {
+        const st = stats[item.id];
+        if (!st || st.seen < 2) return null;
+        const acc = Math.round((st.right / st.seen) * 100);
+        return acc < 80 ? { label: item.label, acc, seen: st.seen } : null;
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.acc - b.acc)
+      .slice(0, 4);
   }
 
   // =====================================================
@@ -682,7 +528,7 @@
   function renderHeader() {
     const tabs = [
       { id: 'study', label: 'STUDY' },
-      { id: 'lab', label: 'EAR & RHYTHM' },
+      { id: 'lab', label: 'EAR DOJO' },
       { id: 'listen', label: 'LISTEN LOG' },
       { id: 'plan', label: 'PALETTES' }
     ];
@@ -792,8 +638,8 @@
         <div class="axis-music-question">${escapeHtml(card.q)}</div>
 
         ${hasAudio ? `
-          <div class="row" style="gap: 10px; align-items: center;">
-            <button type="button" class="tactical-btn tactical-btn-primary" onclick="window.axisMusic.playCardAudio('${card.id}')">▶ PLAY SOUND (A)</button>
+          <div class="row flex-wrap" style="gap: 10px; align-items: center;">
+            <button type="button" class="tactical-btn tactical-btn-primary" onclick="window.axisMusic.playCardAudio('${card.id}')">▶ PLAY ON RHODES (A)</button>
             <span class="text-sm text-muted font-mono">Listen first, answer out loud, then flip.</span>
           </div>
         ` : ''}
@@ -809,6 +655,11 @@
         ` : `
           <div class="divider"></div>
           <div class="axis-music-answer">${escapeHtml(card.a)}</div>
+          ${card.realLife ? `
+            <div class="axis-music-reallife">
+              <span class="font-mono text-sm text-accent">REAL TRACKS //</span> ${escapeHtml(card.realLife)}
+            </div>
+          ` : ''}
           <div class="axis-music-rate-grid">
             <button type="button" class="tactical-btn axis-rate-btn rate-again" onclick="window.axisMusic.rate('${card.id}', 1)">
               <span class="rate-title">AGAIN (1)</span>
@@ -841,7 +692,7 @@
           Reviewed <strong>${todayLog.reviewed || 0}</strong> cards today • ${stats.unseenTotal} unseen left in this track.
         </div>
         <div class="row flex-wrap" style="justify-content: center; gap: 10px; margin-top: 8px;">
-          <button type="button" class="tactical-btn tactical-btn-primary" onclick="window.axisMusic.switchView('lab')">GO TO EAR & RHYTHM LAB →</button>
+          <button type="button" class="tactical-btn tactical-btn-primary" onclick="window.axisMusic.switchView('lab')">GO TO EAR DOJO →</button>
           ${stats.unseenTotal > 0 ? `<button type="button" class="tactical-btn" onclick="window.axisMusic.addMoreNew(5)">+5 MORE NEW CARDS</button>` : ''}
         </div>
       </section>
@@ -890,15 +741,24 @@
   }
 
   function renderLabView() {
+    const eng = audio();
     if (!ui.earQuestion || ui.earQuestion.mode !== ui.earMode) {
       startNewEarQuestion(false);
     }
-    const bank = EAR_BANKS[ui.earMode] || EAR_BANKS.intervals;
+    const bank = getDojoBank(ui.earMode);
+    const weakSpots = getWeakSpots(bank);
     const todayLog = getTodayLog();
     const acc = todayLog.earDrills ? Math.round((todayLog.earCorrect / todayLog.earDrills) * 100) : 0;
 
     const grooves = window.AXIS_MUSIC_DATA?.GROOVES || [];
-    const activeGroove = grooves.find((g) => g.id === audioEngine.grooveId) || grooves[0];
+    const activeGroove = grooves.find((g) => g.id === eng.grooveId) || grooves[0];
+
+    const earModeMeta = {
+      degrees: 'Plays a real cadence first to lock your ear into the key, then plays ONE note. Identify the scale degree (how pros actually hear music).',
+      progressions: 'Plays a real 4-chord progression with bass + Rhodes. Identify the Roman numeral movement.',
+      modes: 'Plays a 2-chord modal vamp + melodic phrase over bass — not a dry scale. Compare against Natural Minor/Major.',
+      chords: 'Voiced chords on Rhodes + bass root. Weak spots automatically repeat 3x more often.'
+    };
 
     const pianoKeys = [
       { label: 'C', midi: 60, black: false },
@@ -917,28 +777,53 @@
     ];
 
     return `
+      <section class="cockpit-card" style="padding: 12px 16px;">
+        <div class="row flex-wrap" style="justify-content: space-between; align-items: center; gap: 10px;">
+          <div class="row flex-wrap" style="gap: 8px; align-items: center;">
+            <span class="font-mono text-sm text-muted">SOUND ENGINE:</span>
+            ${['rhodes', 'pad', 'pluck'].map((t) => `
+              <button type="button" class="tactical-btn axis-music-pill ${eng.timbre === t ? 'active' : ''}" onclick="window.axisMusic.setTimbre('${t}')">${t.toUpperCase()}</button>
+            `).join('')}
+          </div>
+          <span class="font-mono text-sm text-muted">REVERB + BASS BUS ACTIVE • ADAPTIVE TARGETING ON</span>
+        </div>
+      </section>
+
       <section class="grid grid-cols-1 md-grid-cols-2" style="gap: 20px; align-items: start;">
         <div class="cockpit-card stack stack-md">
           <div class="row flex-wrap" style="justify-content: space-between; align-items: center; gap: 8px;">
-            <span class="font-mono text-base font-semibold text-accent">EAR TRAINER</span>
+            <span class="font-mono text-base font-semibold text-accent">ADAPTIVE EAR DOJO</span>
             <span class="font-mono text-sm text-muted">TODAY: ${todayLog.earCorrect || 0}/${todayLog.earDrills || 0} (${acc}%)</span>
           </div>
 
           <div class="row flex-wrap" style="gap: 6px;">
-            ${['intervals', 'chords', 'modes'].map((m) => `
-              <button type="button" class="tactical-btn axis-music-pill ${ui.earMode === m ? 'active' : ''}" onclick="window.axisMusic.setEarMode('${m}')">${m.toUpperCase()}</button>
+            ${[
+              { id: 'degrees', label: 'IN-KEY DEGREES' },
+              { id: 'progressions', label: 'PROGRESSIONS' },
+              { id: 'modes', label: 'MODES (VAMP)' },
+              { id: 'chords', label: 'CHORDS' }
+            ].map((m) => `
+              <button type="button" class="tactical-btn axis-music-pill ${ui.earMode === m.id ? 'active' : ''}" onclick="window.axisMusic.setEarMode('${m.id}')">${m.label}</button>
             `).join('')}
           </div>
 
-          <div class="row flex-wrap" style="gap: 8px;">
-            <button type="button" class="tactical-btn tactical-btn-primary" onclick="window.axisMusic.playEar()">▶ PLAY SOUND</button>
-            ${ui.earMode === 'modes' ? `<button type="button" class="tactical-btn" onclick="window.axisMusic.playEarCompare()">COMPARE BASELINE</button>` : ''}
+          <div class="text-sm text-muted" style="line-height: 1.5;">${earModeMeta[ui.earMode]}</div>
+
+          <div class="row flex-wrap" style="gap: 8px; align-items: center;">
+            <button type="button" class="tactical-btn tactical-btn-primary" onclick="window.axisMusic.playEar()">▶ PLAY DRILL</button>
+            ${ui.earMode === 'degrees' ? `
+              <button type="button" class="tactical-btn axis-music-pill" onclick="window.axisMusic.playEarCompare()">NOTE ONLY</button>
+              <button type="button" class="tactical-btn axis-music-pill" onclick="window.axisMusic.toggleDegreeKey()">${ui.degreeMinor ? 'KEY: MINOR' : 'KEY: MAJOR'}</button>
+            ` : ''}
+            ${ui.earMode === 'modes' ? `<button type="button" class="tactical-btn axis-music-pill" onclick="window.axisMusic.playEarCompare()">COMPARE BASELINE</button>` : ''}
             <button type="button" class="tactical-btn" onclick="window.axisMusic.nextEar()">NEXT →</button>
           </div>
 
           ${ui.earFeedback ? `
-            <div class="axis-music-feedback ${ui.earFeedback.isRight ? 'is-ok' : 'is-bad'}">
-              ${ui.earFeedback.isRight ? 'LOCKED IN — ' : 'MISSED — '}<strong>${escapeHtml(ui.earFeedback.answerLabel)}</strong>
+            <div class="axis-music-feedback ${ui.earFeedback.isRight ? 'is-ok' : 'is-bad'} stack stack-sm">
+              <div>${ui.earFeedback.isRight ? 'LOCKED IN — ' : 'MISSED — '}<strong>${escapeHtml(ui.earFeedback.item.label)}</strong></div>
+              ${ui.earFeedback.item.tip ? `<div class="text-sm" style="color:var(--text-main); opacity:0.9;">${escapeHtml(ui.earFeedback.item.tip)}</div>` : ''}
+              ${ui.earFeedback.item.realLife ? `<div class="text-sm" style="color:var(--text-muted);">REAL TRACKS: ${escapeHtml(ui.earFeedback.item.realLife)}</div>` : ''}
             </div>
           ` : ''}
 
@@ -952,53 +837,96 @@
               return `<button type="button" class="tactical-btn axis-ear-opt ${cls}" onclick="window.axisMusic.answerEar('${opt.id}')">${escapeHtml(opt.label)}</button>`;
             }).join('')}
           </div>
+
+          ${weakSpots.length ? `
+            <div class="axis-music-reallife">
+              <span class="font-mono text-sm text-accent">WEAK SPOTS (3x DRILL WEIGHT) //</span>
+              ${weakSpots.map((w) => `${escapeHtml(w.label)} (${w.acc}%)`).join(' • ')}
+            </div>
+          ` : ''}
         </div>
 
         <div class="cockpit-card stack stack-md">
           <div class="row flex-wrap" style="justify-content: space-between; align-items: center; gap: 8px;">
-            <span class="font-mono text-base font-semibold text-cyan">RHYTHM & GROOVE LAB</span>
-            <button type="button" class="tactical-btn ${audioEngine.groovePlaying ? 'active' : 'tactical-btn-primary'}" onclick="window.axisMusic.toggleGroove()">
-              ${audioEngine.groovePlaying ? '■ STOP' : '▶ PLAY GROOVE'}
-            </button>
+            <span class="font-mono text-base font-semibold text-cyan">RHYTHM & POCKET LAB</span>
+            <div class="row" style="gap: 6px;">
+              <button type="button" class="tactical-btn axis-music-pill ${!ui.grooveQuizMode ? 'active' : ''}" onclick="window.axisMusic.setGrooveQuiz(false)">EXPLORE</button>
+              <button type="button" class="tactical-btn axis-music-pill ${ui.grooveQuizMode ? 'active' : ''}" onclick="window.axisMusic.setGrooveQuiz(true)">BLIND QUIZ</button>
+            </div>
           </div>
 
-          <select class="tactical-select w-full" onchange="window.axisMusic.selectGroove(this.value)">
-            ${grooves.map((g) => `<option value="${g.id}" ${g.id === activeGroove.id ? 'selected' : ''}>${escapeHtml(g.name)}</option>`).join('')}
-          </select>
+          ${!ui.grooveQuizMode ? `
+            <div class="row flex-wrap" style="gap: 8px; align-items: center;">
+              <select class="tactical-select flex-1" onchange="window.axisMusic.selectGroove(this.value)">
+                ${grooves.map((g) => `<option value="${g.id}" ${g.id === activeGroove.id ? 'selected' : ''}>${escapeHtml(g.name)}</option>`).join('')}
+              </select>
+              <button type="button" class="tactical-btn ${eng.groovePlaying ? 'active' : 'tactical-btn-primary'}" onclick="window.axisMusic.toggleGroove()">
+                ${eng.groovePlaying ? '■ STOP' : '▶ PLAY'}
+              </button>
+            </div>
 
-          <div class="text-sm text-muted" style="line-height: 1.55;">
-            <strong style="color: var(--text-main);">${escapeHtml(activeGroove.tag)}</strong><br/>
-            ${escapeHtml(activeGroove.explain)}
-          </div>
+            <div class="text-sm text-muted" style="line-height: 1.55;">
+              <strong style="color: var(--text-main);">${escapeHtml(activeGroove.tag)}</strong><br/>
+              ${escapeHtml(activeGroove.explain)}
+            </div>
+            ${activeGroove.examples ? `
+              <div class="axis-music-reallife">
+                <span class="font-mono text-sm text-accent">HEAR IT IN //</span> ${escapeHtml(activeGroove.examples)}
+              </div>
+            ` : ''}
 
-          <div class="row flex-wrap" style="gap: 14px; align-items: center;">
-            <label class="font-mono text-sm text-muted" style="flex:1; min-width:120px;">
-              BPM: <strong style="color:var(--text-main);">${audioEngine.grooveBpm}</strong>
-              <input type="range" min="65" max="175" value="${audioEngine.grooveBpm}" style="width:100%;" oninput="window.axisMusic.setGrooveBpm(this.value)">
-            </label>
-            <label class="font-mono text-sm text-muted" style="flex:1; min-width:120px;">
-              SWING: <strong style="color:var(--text-main);">${Math.round(50 + audioEngine.grooveSwing * 50)}%</strong>
-              <input type="range" min="0" max="32" value="${Math.round(audioEngine.grooveSwing * 100)}" style="width:100%;" oninput="window.axisMusic.setGrooveSwing(this.value)">
-            </label>
-          </div>
+            <div class="row flex-wrap" style="gap: 14px; align-items: center;">
+              <label class="font-mono text-sm text-muted" style="flex:1; min-width:120px;">
+                BPM: <strong style="color:var(--text-main);">${eng.grooveBpm}</strong>
+                <input type="range" min="65" max="175" value="${eng.grooveBpm}" style="width:100%;" oninput="window.axisMusic.setGrooveBpm(this.value)">
+              </label>
+              <label class="font-mono text-sm text-muted" style="flex:1; min-width:120px;">
+                SWING: <strong style="color:var(--text-main);">${Math.round(50 + eng.grooveSwing * 50)}%</strong>
+                <input type="range" min="0" max="32" value="${Math.round(eng.grooveSwing * 100)}" style="width:100%;" oninput="window.axisMusic.setGrooveSwing(this.value)">
+              </label>
+            </div>
 
-          <div class="axis-groove-grid">
-            ${['HAT', 'SNR', 'KCK'].map((label, rIdx) => {
-              const arr = rIdx === 0 ? activeGroove.hat : rIdx === 1 ? activeGroove.snare : activeGroove.kick;
-              return `
-                <div class="axis-groove-row">
-                  <span class="axis-groove-lbl">${label}</span>
-                  ${arr.map((on, sIdx) => `<span class="axis-groove-step ${on ? 'is-on' : ''} ${sIdx % 4 === 0 ? 'is-beat' : ''}" data-step="${sIdx}"></span>`).join('')}
-                </div>
-              `;
-            }).join('')}
-          </div>
+            <div class="axis-groove-grid">
+              ${['HAT', 'SNR', 'KCK'].map((label, rIdx) => {
+                const arr = rIdx === 0 ? activeGroove.hat : rIdx === 1 ? activeGroove.snare : activeGroove.kick;
+                return `
+                  <div class="axis-groove-row">
+                    <span class="axis-groove-lbl">${label}</span>
+                    ${arr.map((on, sIdx) => `<span class="axis-groove-step ${on === 1 ? 'is-on' : on === 2 ? 'is-ghost' : ''} ${sIdx % 4 === 0 ? 'is-beat' : ''}" data-step="${sIdx}"></span>`).join('')}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : `
+            <div class="text-sm text-muted">Listen to the blind drum pattern and identify the genre/pocket by snare placement, swing, and hat grid.</div>
+            <div class="row flex-wrap" style="gap: 8px;">
+              <button type="button" class="tactical-btn tactical-btn-primary" onclick="window.axisMusic.playBlindGroove()">${eng.groovePlaying ? '■ STOP' : '▶ PLAY BLIND GROOVE'}</button>
+              <button type="button" class="tactical-btn" onclick="window.axisMusic.nextBlindGroove()">NEW GROOVE →</button>
+            </div>
+            ${ui.grooveQuizFeedback ? `
+              <div class="axis-music-feedback ${ui.grooveQuizFeedback.isRight ? 'is-ok' : 'is-bad'} stack stack-sm">
+                <div>${ui.grooveQuizFeedback.isRight ? 'LOCKED IN — ' : 'MISSED — '}<strong>${escapeHtml(ui.grooveQuizFeedback.target.name)}</strong></div>
+                <div class="text-sm" style="color:var(--text-main);">${escapeHtml(ui.grooveQuizFeedback.target.explain)}</div>
+                <div class="text-sm" style="color:var(--text-muted);">HEAR IT IN: ${escapeHtml(ui.grooveQuizFeedback.target.examples)}</div>
+              </div>
+            ` : ''}
+            <div class="axis-ear-grid">
+              ${grooves.map((g) => {
+                let cls = '';
+                if (ui.grooveQuizFeedback) {
+                  if (g.id === ui.grooveQuizFeedback.target.id) cls = 'is-correct';
+                  else if (g.id === ui.grooveQuizFeedback.chosen && !ui.grooveQuizFeedback.isRight) cls = 'is-wrong';
+                }
+                return `<button type="button" class="tactical-btn axis-ear-opt ${cls}" onclick="window.axisMusic.answerBlindGroove('${g.id}')">${escapeHtml(g.name)}</button>`;
+              }).join('')}
+            </div>
+          `}
 
           <div class="divider"></div>
 
           <div class="row flex-wrap" style="justify-content: space-between; align-items: center; gap: 10px;">
             <div>
-              <div class="font-mono text-sm font-semibold">TAP TEMPO (FOR ANY SONG)</div>
+              <div class="font-mono text-sm font-semibold">TAP TEMPO (CLOCK ANY SONG)</div>
               <div class="text-sm text-muted">${ui.tappedBpm ? `${ui.tappedBpm} BPM (half-time: ${Math.round(ui.tappedBpm / 2)} / double: ${ui.tappedBpm * 2})` : 'Tap along to any track on your phone'}</div>
             </div>
             <button type="button" class="tactical-btn" onclick="window.axisMusic.tapTempo()">TAP</button>
@@ -1008,7 +936,7 @@
 
       <section class="cockpit-card stack stack-sm">
         <div class="row flex-wrap" style="justify-content: space-between; align-items: center;">
-          <span class="font-mono text-sm font-semibold text-accent">KEY-FINDER POCKET KEYS</span>
+          <span class="font-mono text-sm font-semibold text-accent">KEY-FINDER RHODES KEYS</span>
           <span class="text-sm text-muted">Hum a song’s home note → tap to match tonic → test +3 (b3) vs +4 (3).</span>
         </div>
         <div class="axis-pocket-keys">
@@ -1026,7 +954,7 @@
       <section class="grid grid-cols-1 md-grid-cols-2" style="gap: 20px; align-items: start;">
         <div class="cockpit-card stack stack-md">
           <div class="font-mono text-base font-semibold text-accent">DECONSTRUCT A TRACK (NO FL NEEDED)</div>
-          <div class="text-sm text-muted">Turn passive listening into ear training. 3 minutes per song: tap BPM, hum the root, name the groove, write ONE thing that makes it hit.</div>
+          <div class="text-sm text-muted">Turn passive listening into ear training. 3 minutes per song: tap BPM, hum the root on the Rhodes keys, name the groove, write ONE thing that makes it hit.</div>
           <form onsubmit="window.axisMusic.addListeningEntry(event)" class="stack stack-sm">
             <input id="axis-listen-track" class="tactical-input w-full" placeholder="Track name" required onfocus="window.axisMusic.setEditing(true)" onblur="window.axisMusic.setEditing(false)">
             <input id="axis-listen-artist" class="tactical-input w-full" placeholder="Artist (e.g. MOND, Lucki, Tame Impala)" onfocus="window.axisMusic.setEditing(true)" onblur="window.axisMusic.setEditing(false)">
@@ -1077,7 +1005,7 @@
     return `
       <section class="cockpit-card stack stack-md">
         <div class="row flex-wrap" style="justify-content: space-between; align-items: center;">
-          <span class="font-mono text-base font-semibold text-cyan">SOUND PALETTES (CLICK TO HEAR SCALE OR VAMP)</span>
+          <span class="font-mono text-base font-semibold text-cyan">SOUND PALETTES (RHODES + BASS ENGINE)</span>
           <span class="font-mono text-sm text-muted">SYNCED ACROSS DEVICES</span>
         </div>
         <div class="grid grid-cols-1 md-grid-cols-3" style="gap: 16px;">
@@ -1087,7 +1015,8 @@
                 <div class="font-mono font-semibold">${escapeHtml(p.name)}</div>
                 <span class="badge badge-accent">${escapeHtml(p.keyLabel)}</span>
               </div>
-              <div class="text-sm text-muted">${escapeHtml(p.bpm)} • ${escapeHtml(p.ref)}</div>
+              <div class="text-sm text-muted">${escapeHtml(p.bpm)}</div>
+              <div class="text-sm text-muted" style="line-height:1.45;">Ref: ${escapeHtml(p.ref)}</div>
               <div class="font-mono text-sm" style="color: var(--text-main); line-height: 1.6;">
                 <div><strong>Notes:</strong> ${escapeHtml(p.notes)}</div>
                 <div><strong>Rule:</strong> ${escapeHtml(p.signature)}</div>
@@ -1109,9 +1038,8 @@
           <div class="font-mono text-base font-semibold text-accent">PRE-HEADPHONES STUDY PROTOCOL</div>
           <div class="stack stack-sm text-sm" style="line-height: 1.7; color: var(--text-main);">
             <div><strong>1. Daily SRS (10 min):</strong> Clear due cards + 8 new cards on phone or PC. Answer out loud. Rewrite stiff cards in your own words.</div>
-            <div><strong>2. Ear & Rhythm Lab (5 min):</strong> 10 ear reps (intervals → chords → modes) + feel one groove pocket.</div>
-            <div><strong>3. Track Deconstruction (3 min):</strong> Break down 1 song/day in Listen Log (BPM, home note, groove, why it hits).</div>
-            <div class="text-muted">When your new headphones land, you won’t be guessing in FL anymore — you’ll already hear the mode, intervals, and pocket before opening the piano roll.</div>
+            <div><strong>2. Adaptive Ear Dojo (8 min):</strong> Start with <em>In-Key Degrees</em> (cadence → degree), then <em>Progressions</em> and <em>Modes (Vamp)</em>. Let weak spots auto-repeat until they click.</div>
+            <div><strong>3. Blind Groove + 1 Track (4 min):</strong> 3 blind groove IDs, then break down 1 real song you listen to in <em>Listen Log</em>.</div>
           </div>
         </div>
 
@@ -1137,7 +1065,7 @@
   }
 
   // =====================================================
-  // KEYBOARD SHORTCUTS (Desktop study speed)
+  // KEYBOARD SHORTCUTS
   // =====================================================
   function handleKeydown(e) {
     const musicPage = document.getElementById('module-music');
@@ -1172,13 +1100,17 @@
   // =====================================================
   window.axisMusic = {
     switchView(view) {
-      if (view !== 'lab') audioEngine.stopGroove();
+      if (view !== 'lab') audio()?.stopGroove();
       ui.view = view;
       localStorage.setItem(VIEW_KEY, view);
       renderMusicView();
     },
     setEditing(flag) {
       ui.isEditing = !!flag;
+    },
+    setTimbre(t) {
+      audio()?.setTimbre(t);
+      renderMusicView();
     },
     setCategory(catId) {
       ui.data.settings.focusCategory = catId;
@@ -1211,7 +1143,7 @@
     },
     playCardAudio(cardId) {
       const card = getAllCards().find((c) => c.id === cardId);
-      if (card && card.audio) audioEngine.playSpec(card.audio);
+      if (card && card.audio) audio()?.playSpec(card.audio);
     },
     startEditCard(cardId) {
       ui.editingCardId = cardId;
@@ -1271,9 +1203,14 @@
       scheduleServerSave();
     },
 
-    // Ear trainer actions
+    // Ear Dojo actions
     setEarMode(mode) {
       ui.earMode = mode;
+      startNewEarQuestion(true);
+      renderMusicView();
+    },
+    toggleDegreeKey() {
+      ui.degreeMinor = !ui.degreeMinor;
       startNewEarQuestion(true);
       renderMusicView();
     },
@@ -1292,48 +1229,99 @@
     },
 
     // Groove Lab actions
+    setGrooveQuiz(flag) {
+      audio()?.stopGroove();
+      ui.grooveQuizMode = !!flag;
+      ui.grooveQuizFeedback = null;
+      if (ui.grooveQuizMode) {
+        const grooves = window.AXIS_MUSIC_DATA?.GROOVES || [];
+        ui.grooveQuizTarget = grooves[Math.floor(Math.random() * grooves.length)] || null;
+      }
+      renderMusicView();
+    },
+    playBlindGroove() {
+      const eng = audio();
+      if (!eng) return;
+      if (eng.groovePlaying) {
+        eng.stopGroove();
+        renderMusicView();
+        return;
+      }
+      const grooves = window.AXIS_MUSIC_DATA?.GROOVES || [];
+      if (!ui.grooveQuizTarget) {
+        ui.grooveQuizTarget = grooves[Math.floor(Math.random() * grooves.length)];
+      }
+      if (!ui.grooveQuizTarget) return;
+      eng.grooveBpm = ui.grooveQuizTarget.bpm;
+      eng.grooveSwing = ui.grooveQuizTarget.swing;
+      eng.startGroove(ui.grooveQuizTarget);
+      renderMusicView();
+    },
+    nextBlindGroove() {
+      audio()?.stopGroove();
+      const grooves = window.AXIS_MUSIC_DATA?.GROOVES || [];
+      const prevId = ui.grooveQuizTarget?.id;
+      const pool = grooves.filter((g) => g.id !== prevId);
+      ui.grooveQuizTarget = (pool.length ? pool : grooves)[Math.floor(Math.random() * (pool.length || grooves.length))];
+      ui.grooveQuizFeedback = null;
+      this.playBlindGroove();
+    },
+    answerBlindGroove(choiceId) {
+      if (!ui.grooveQuizTarget) return;
+      const isRight = choiceId === ui.grooveQuizTarget.id;
+      const log = getTodayLog();
+      log.earDrills = (log.earDrills || 0) + 1;
+      if (isRight) log.earCorrect = (log.earCorrect || 0) + 1;
+      ui.grooveQuizFeedback = { isRight, chosen: choiceId, target: ui.grooveQuizTarget };
+      scheduleServerSave();
+      renderMusicView();
+    },
     selectGroove(id) {
+      const eng = audio();
       const grooves = window.AXIS_MUSIC_DATA?.GROOVES || [];
       const g = grooves.find((x) => x.id === id) || grooves[0];
-      if (!g) return;
-      audioEngine.grooveId = g.id;
-      audioEngine.grooveBpm = g.bpm;
-      audioEngine.grooveSwing = g.swing;
-      if (audioEngine.groovePlaying) audioEngine.startGroove(g);
+      if (!g || !eng) return;
+      eng.grooveId = g.id;
+      eng.grooveBpm = g.bpm;
+      eng.grooveSwing = g.swing;
+      if (eng.groovePlaying) {
+        eng.startGroove(g, highlightGrooveStep);
+      }
       renderMusicView();
     },
     toggleGroove() {
+      const eng = audio();
       const grooves = window.AXIS_MUSIC_DATA?.GROOVES || [];
-      const g = grooves.find((x) => x.id === audioEngine.grooveId) || grooves[0];
-      if (audioEngine.groovePlaying) audioEngine.stopGroove();
-      else audioEngine.startGroove(g);
+      const g = grooves.find((x) => x.id === eng.grooveId) || grooves[0];
+      if (!eng) return;
+      if (eng.groovePlaying) eng.stopGroove();
+      else eng.startGroove(g, highlightGrooveStep);
       renderMusicView();
     },
     setGrooveBpm(val) {
-      audioEngine.grooveBpm = Number(val) || 120;
+      const eng = audio();
+      if (eng) eng.grooveBpm = Number(val) || 120;
       renderMusicView();
     },
     setGrooveSwing(val) {
-      audioEngine.grooveSwing = (Number(val) || 0) / 100;
+      const eng = audio();
+      if (eng) eng.grooveSwing = (Number(val) || 0) / 100;
       renderMusicView();
     },
     tapTempo() {
       const now = Date.now();
-      if (ui.taps.length && now - ui.taps[ui.taps.length - 1] > 2200) {
-        ui.taps = [];
-      }
+      if (ui.taps.length && now - ui.taps[ui.taps.length - 1] > 2200) ui.taps = [];
       ui.taps.push(now);
       if (ui.taps.length > 8) ui.taps.shift();
       if (ui.taps.length >= 2) {
         let sum = 0;
         for (let i = 1; i < ui.taps.length; i++) sum += ui.taps[i] - ui.taps[i - 1];
-        const avgMs = sum / (ui.taps.length - 1);
-        ui.tappedBpm = Math.round(60000 / avgMs);
+        ui.tappedBpm = Math.round(60000 / (sum / (ui.taps.length - 1)));
       }
       renderMusicView();
     },
     playPocketNote(midi) {
-      audioEngine.playNote(midi, 0, 0.7, 0.24);
+      audio()?.playNote(midi, 0, 0.9, 0.78);
     },
 
     // Listening Log actions
@@ -1371,11 +1359,11 @@
     // Palette & Plan actions
     playPaletteScale(id) {
       const p = (window.AXIS_MUSIC_DATA?.PALETTES || []).find((x) => x.id === id);
-      if (p) audioEngine.playScale(p.rootMidi, p.scaleSemis);
+      if (p) audio()?.playScale(p.rootMidi, p.scaleSemis);
     },
     playPaletteVamp(id) {
       const p = (window.AXIS_MUSIC_DATA?.PALETTES || []).find((x) => x.id === id);
-      if (p) audioEngine.playProgression([...p.vampChords, p.vampChords[0]]);
+      if (p) audio()?.playProgression([...p.vampChords, p.vampChords[0]], 0.95);
     },
     updatePaletteNote(id, val) {
       if (!ui.data.thawra) ui.data.thawra = { paletteNotes: {}, projectNotes: {} };
@@ -1390,9 +1378,15 @@
       scheduleServerSave();
     },
     stopAudio() {
-      audioEngine.stopGroove();
+      audio()?.stopGroove();
     }
   };
+
+  function highlightGrooveStep(step) {
+    document.querySelectorAll('.axis-groove-step').forEach((el) => {
+      el.classList.toggle('is-now', Number(el.dataset.step) === step);
+    });
+  }
 
   window.applyMusicServerData = applyMusicServerData;
   window.renderMusicView = renderMusicView;

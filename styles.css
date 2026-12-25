@@ -6689,3 +6689,18 @@ input[type="file"]::file-selector-button:hover {
     grid-template-columns: repeat(7, minmax(0, 1fr));
   }
 }
+
+.axis-music-reallife {
+  font-size: 0.84rem;
+  line-height: 1.55;
+  color: var(--text-muted);
+  background: var(--surface-soft);
+  border-left: 2px solid var(--hud-violet);
+  border-radius: 0 10px 10px 0;
+  padding: 10px 14px;
+}
+
+.axis-groove-step.is-ghost {
+  background: rgba(200, 156, 100, 0.22);
+  border-color: rgba(200, 156, 100, 0.45);
+}
