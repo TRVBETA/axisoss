@@ -5748,113 +5748,7 @@ input[type="file"]::file-selector-button:hover {
    + TOGGLEABLE ROOM BANNER / DRAWING BOARD
    ========================================== */
 
-/* --- Rimless Sunburst Digital Watch Dial --- */
-@media (min-width: 1280px) {
-  .hud-time-container {
-    position: fixed;
-    top: 82px;
-    right: 24px;
-    z-index: 90;
-    min-width: 0;
-    padding: 0;
-    margin: 0;
-    pointer-events: auto;
-  }
-
-  .hud-time-container > .rev-watch-dial,
-  .hud-time-container > div {
-    position: relative;
-    width: 92px;
-    height: 92px;
-    padding: 10px 8px;
-    border-radius: 50%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 3px;
-    background:
-      radial-gradient(
-        circle at 50% 50%,
-        rgba(12, 12, 15, 0.24) 0%,
-        rgba(6, 6, 8, 0.56) 72%,
-        rgba(2, 2, 3, 0.78) 100%
-      ),
-      conic-gradient(
-        from 28deg,
-        #1d1e22 0deg,
-        #2c2d32 48deg,
-        #141518 112deg,
-        #28292e 176deg,
-        #16171b 238deg,
-        #2b2c31 304deg,
-        #1d1e22 360deg
-      );
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow:
-      0 12px 28px rgba(0, 0, 0, 0.46),
-      inset 0 1px 0 rgba(255, 255, 255, 0.12),
-      inset 0 -10px 18px rgba(0, 0, 0, 0.45);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    overflow: hidden;
-    transition:
-      border-color 0.22s cubic-bezier(0.16, 1, 0.3, 1),
-      transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-
-  .hud-time-container > .rev-watch-dial::before,
-  .hud-time-container > div::before {
-    content: "";
-    position: absolute;
-    inset: 4px;
-    border-radius: 50%;
-    border: 1px solid rgba(255, 255, 255, 0.045);
-    pointer-events: none;
-  }
-
-  .hud-time-container > .rev-watch-dial::after,
-  .hud-time-container > div::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: 50%;
-    background: radial-gradient(
-      circle at 30% 24%,
-      rgba(255, 255, 255, 0.085) 0%,
-      transparent 52%
-    );
-    pointer-events: none;
-  }
-
-  .hud-time-container .live-clock-text {
-    position: relative;
-    z-index: 1;
-    font-family: var(--font-mono);
-    font-size: 0.68rem;
-    font-weight: 600;
-    letter-spacing: -0.02em;
-    line-height: 1.1;
-    color: var(--text-main);
-    text-align: center;
-    white-space: nowrap;
-  }
-
-  .hud-time-container .live-date-text {
-    position: relative;
-    z-index: 1;
-    font-family: var(--font-mono);
-    font-size: 0.48rem;
-    font-weight: 500;
-    letter-spacing: 0.06em;
-    line-height: 1.25;
-    color: rgba(247, 244, 238, 0.58);
-    text-align: center;
-    margin-top: 1px;
-    max-width: 72px;
-    white-space: normal;
-  }
-}
+/* (Old v74 circular date container removed — date stays flat in top bar; 3-hand analog watch is .rev-analog-watch below) */
 
 /* --- Core Rituals Checklist --- */
 .axis-ritual-checklist {
@@ -6316,11 +6210,11 @@ input[type="file"]::file-selector-button:hover {
   .rev-analog-watch {
     display: block;
     position: fixed;
-    top: 82px;
+    top: 96px;
     right: 24px;
     width: 96px;
     height: 96px;
-    z-index: 85;
+    z-index: 95;
     pointer-events: none;
   }
 }
