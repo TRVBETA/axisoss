@@ -470,6 +470,13 @@ let revBannerState = {
     } catch {}
     return null;
   })(),
+  size: (() => {
+    try {
+      const s = JSON.parse(localStorage.getItem("rev_banner_size") || "null");
+      if (s && Number.isFinite(s.w) && Number.isFinite(s.h)) return s;
+    } catch {}
+    return null;
+  })(),
 };
 
 function ensureRevBannerMounted() {
@@ -496,6 +503,9 @@ function renderRevBannerHTML() {
   const color = revBannerState.color || "#c89c64";
   const posStyle = revBannerState.pos
     ? `left: ${Math.max(8, Math.min(window.innerWidth - 120, revBannerState.pos.x))}px; top: ${Math.max(8, Math.min(window.innerHeight - 80, revBannerState.pos.y))}px; right: auto; transform: none;`
+    : "";
+  const sizeStyle = revBannerState.size
+    ? `width: ${Math.max(280, Math.min(window.innerWidth - 24, revBannerState.size.w))}px; height: ${Math.max(150, Math.min(window.innerHeight - 24, revBannerState.size.h))}px;`
     : "";
 
   const bodyHTML = isText
@@ -526,7 +536,7 @@ function renderRevBannerHTML() {
     `;
 
   return `
-        <div id="rev-banner-wrap" class="rev-banner-floating is-open" style="${posStyle}">
+        <div id="rev-banner-wrap" class="rev-banner-floating is-open" style="${posStyle} ${sizeStyle}">
             <div class="cockpit-card rev-banner-card">
                 <div class="rev-banner-head rev-banner-drag-handle" id="rev-banner-drag-handle" title="Drag to move banner">
                     <div class="rev-banner-brand">
@@ -543,6 +553,7 @@ function renderRevBannerHTML() {
                     </div>
                 </div>
                 ${bodyHTML}
+                <div class="rev-banner-resize-handle" id="rev-banner-resize-handle" title="Drag corner to resize" aria-hidden="true"></div>
             </div>
         </div>
     `;
@@ -591,6 +602,51 @@ function initRevBannerDrag() {
   };
   handle.addEventListener("pointerup", endDrag);
   handle.addEventListener("pointercancel", endDrag);
+
+  const resizeHandle = document.getElementById("rev-banner-resize-handle");
+  if (!resizeHandle) return;
+  let resizing = false;
+  let startX = 0;
+  let startY = 0;
+  let startW = 0;
+  let startH = 0;
+
+  resizeHandle.addEventListener("pointerdown", (e) => {
+    resizing = true;
+    const rect = wrap.getBoundingClientRect();
+    startX = e.clientX;
+    startY = e.clientY;
+    startW = rect.width;
+    startH = rect.height;
+    wrap.style.left = `${rect.left}px`;
+    wrap.style.top = `${rect.top}px`;
+    wrap.style.right = "auto";
+    wrap.style.transform = "none";
+    resizeHandle.setPointerCapture(e.pointerId);
+    e.preventDefault();
+    e.stopPropagation();
+  });
+
+  resizeHandle.addEventListener("pointermove", (e) => {
+    if (!resizing) return;
+    const w = Math.max(280, Math.min(window.innerWidth - 24, startW + (e.clientX - startX)));
+    const h = Math.max(150, Math.min(window.innerHeight - 24, startH + (e.clientY - startY)));
+    wrap.style.width = `${w}px`;
+    wrap.style.height = `${h}px`;
+    revBannerState.size = { w: Math.round(w), h: Math.round(h) };
+  });
+
+  const endResize = () => {
+    if (!resizing) return;
+    resizing = false;
+    try {
+      if (revBannerState.size) {
+        localStorage.setItem("rev_banner_size", JSON.stringify(revBannerState.size));
+      }
+    } catch {}
+  };
+  resizeHandle.addEventListener("pointerup", endResize);
+  resizeHandle.addEventListener("pointercancel", endResize);
 }
 
 function renderRevBannerOnly() {

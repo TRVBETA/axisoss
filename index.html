@@ -6,11 +6,11 @@
     <meta name="theme-color" content="#000000" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="The Revolution" />
+    <meta name="apple-mobile-web-app-title" content="The Revolution Hub" />
     <meta name="mobile-web-app-capable" content="yes" />
     <link rel="apple-touch-icon" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='42' fill='none' stroke='%23c89c64' stroke-width='5'/><circle cx='50' cy='50' r='5' fill='%23c89c64'/></svg>" />
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%23020203'/><circle cx='50' cy='50' r='30' fill='none' stroke='%23c89c64' stroke-width='6'/><circle cx='50' cy='50' r='7' fill='%23c89c64'/></svg>" />
-    <title>THE REVOLUTION // Personal Operating System</title>
+    <title>The Revolution Hub</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -18,7 +18,7 @@
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&display=swap"
     />
     <link rel="manifest" href="manifest.webmanifest" />
-    <link rel="stylesheet" href="styles.css?v=76" />
+    <link rel="stylesheet" href="styles.css?v=78" />
   </head>
   <body>
     <div class="boot-overlay" id="system-boot-overlay">
@@ -189,7 +189,6 @@
     <!-- Rimless sunburst analog watch (3 hands: hour, minute, second) -->
     <div class="rev-analog-watch" id="rev-analog-watch" aria-hidden="true" title="Local time">
       <div class="rev-watch-face">
-        <span class="rev-watch-mark">THE REVOLUTION</span>
         <span class="rev-hand rev-hand-hour" id="rev-hand-hour"></span>
         <span class="rev-hand rev-hand-min" id="rev-hand-min"></span>
         <span class="rev-hand rev-hand-sec" id="rev-hand-sec"></span>
@@ -265,12 +264,13 @@
     <script src="idle.js"></script>
     <script src="slider.js"></script>
     <script src="supabase.js"></script>
-    <script src="core.js?v=75"></script>
+    <script src="core.js?v=77"></script>
     <script src="modals.js"></script>
     <script src="fitness.js?v=74"></script>
     <script src="rituals.js?v=74"></script>
     <script src="sleep.js"></script>
-    <script src="music.js"></script>
+    <script src="music-deck.js?v=78"></script>
+    <script src="music.js?v=78"></script>
     <script src="library.js?v=71"></script>
     <script src="journal.js"></script>
     <script src="design.js"></script>
@@ -382,6 +382,8 @@
           jobs.push(() => applyJournalServerRows(data.journal.rows || [], { silent }));
         if (data.banner && typeof applyRevBannerServerData === "function")
           jobs.push(() => applyRevBannerServerData(data.banner, { silent }));
+        if (data.music && typeof applyMusicServerData === "function")
+          jobs.push(() => applyMusicServerData(data.music, { silent }));
 
         let applied = 0;
         for (const job of jobs) {
@@ -606,6 +608,10 @@
         if (pageEl) pageEl.classList.add("active");
         if (btnEl) btnEl.classList.add("active");
 
+        if (targetModule !== "music" && window.axisMusic && typeof window.axisMusic.stopAudio === "function")
+          window.axisMusic.stopAudio();
+        if (targetModule === "music" && typeof renderMusicView === "function")
+          renderMusicView();
         if (targetModule === "core" && typeof refreshCoreView === "function")
           refreshCoreView();
         if (targetModule === "journal" && typeof refreshJournalView === "function")

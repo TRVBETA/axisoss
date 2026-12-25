@@ -22,6 +22,7 @@ import {
 } from '../lib/coreDataServer.js';
 import { getDailyTelemetry } from '../lib/dailyServer.js';
 import { fetchRitualsState, fetchBannerState, saveBannerState } from '../lib/ritualsServer.js';
+import { fetchMusicStudyState, saveMusicStudyState } from '../lib/musicServer.js';
 import { fetchFitnessFeed } from '../lib/fitnessServer.js';
 import { fetchNutritionSummary } from '../lib/nutritionServer.js';
 import { fetchJournalEntries } from '../lib/journalServer.js';
@@ -57,7 +58,8 @@ async function handleSyncDelta(_req, res) {
     }),
     journal: async () => ({ rows: await fetchJournalEntries(120) }),
     rituals: async () => fetchRitualsState(),
-    banner: async () => fetchBannerState()
+    banner: async () => fetchBannerState(),
+    music: async () => fetchMusicStudyState()
   };
 
   const keys = Object.keys(jobDefs);
@@ -106,6 +108,11 @@ export default async function handler(req, res) {
         text: req.body?.text,
         drawing: req.body?.drawing
       });
+      return res.status(200).json({ ok: true, ...result });
+    }
+
+    if (action === 'music-save') {
+      const result = await saveMusicStudyState(req.body?.state || {});
       return res.status(200).json({ ok: true, ...result });
     }
 

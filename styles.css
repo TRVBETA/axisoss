@@ -6344,8 +6344,57 @@ input[type="file"]::file-selector-button:hover {
 }
 
 .rev-banner-floating .rev-banner-card {
+  height: 100%;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.05);
   border-color: var(--line-strong);
+  position: relative;
+}
+
+.rev-banner-text-body,
+.rev-banner-draw-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.rev-banner-canvas-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.rev-banner-floating .rev-banner-canvas {
+  height: 100%;
+  min-height: 140px;
+}
+
+.rev-banner-resize-handle {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  touch-action: none;
+  opacity: 0.45;
+  transition: opacity 0.15s ease;
+  background: linear-gradient(
+    135deg,
+    transparent 45%,
+    rgba(247, 244, 238, 0.45) 45%,
+    rgba(247, 244, 238, 0.45) 55%,
+    transparent 55%,
+    transparent 72%,
+    rgba(247, 244, 238, 0.45) 72%,
+    rgba(247, 244, 238, 0.45) 82%,
+    transparent 82%
+  );
+}
+
+.rev-banner-resize-handle:hover {
+  opacity: 0.95;
 }
 
 .rev-banner-drag-handle {
@@ -6388,4 +6437,255 @@ input[type="file"]::file-selector-button:hover {
   text-align: center;
   padding: 22px 14px;
   color: var(--text-main);
+}
+
+
+/* ==========================================
+   AXIS MUSIC // Studio Brain (SRS + Ear/Groove Lab)
+   ========================================== */
+.axis-music-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.axis-music-kpi {
+  background: var(--bg-card);
+  border: 1px solid var(--line-soft);
+  border-radius: 16px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.axis-music-kpi-label {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.axis-music-kpi-val {
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.axis-music-pill {
+  padding: 6px 10px !important;
+  font-size: 0.68rem !important;
+}
+
+.axis-music-card-stage {
+  padding: 24px !important;
+}
+
+.axis-music-question {
+  font-family: var(--font-display);
+  font-size: 1.28rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text-main);
+  white-space: pre-wrap;
+}
+
+.axis-music-hint {
+  font-size: 0.86rem;
+  color: var(--hud-warning);
+  background: var(--surface-soft);
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+
+.axis-music-answer {
+  font-size: 0.98rem;
+  line-height: 1.65;
+  color: var(--text-main);
+  white-space: pre-wrap;
+  background: var(--surface-soft);
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+  padding: 16px 18px;
+}
+
+.axis-music-flip-btn {
+  justify-content: center;
+  padding: 14px 18px !important;
+  font-size: 0.82rem !important;
+}
+
+.axis-music-rate-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.axis-rate-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 12px 8px !important;
+}
+
+.axis-rate-btn .rate-title {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.axis-rate-btn .rate-sub {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: var(--text-muted);
+}
+
+.axis-rate-btn.rate-again {
+  border-color: rgba(194, 125, 104, 0.45);
+  color: var(--hud-critical);
+}
+
+.axis-rate-btn.rate-hard {
+  border-color: rgba(209, 176, 123, 0.4);
+  color: var(--hud-warning);
+}
+
+.axis-rate-btn.rate-good {
+  border-color: rgba(162, 184, 150, 0.5);
+  color: var(--hud-optimal);
+}
+
+.axis-rate-btn.rate-easy {
+  border-color: rgba(200, 156, 100, 0.5);
+  color: var(--hud-violet);
+}
+
+.axis-ear-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.axis-ear-opt {
+  justify-content: center;
+  text-align: center;
+  padding: 10px 8px !important;
+  font-size: 0.74rem !important;
+}
+
+.axis-ear-opt.is-correct {
+  border-color: var(--hud-optimal) !important;
+  color: var(--hud-optimal) !important;
+  background: rgba(162, 184, 150, 0.12) !important;
+}
+
+.axis-ear-opt.is-wrong {
+  border-color: var(--hud-critical) !important;
+  color: var(--hud-critical) !important;
+  background: rgba(194, 125, 104, 0.12) !important;
+}
+
+.axis-music-feedback {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line-soft);
+}
+
+.axis-music-feedback.is-ok {
+  color: var(--hud-optimal);
+  border-color: rgba(162, 184, 150, 0.4);
+  background: rgba(162, 184, 150, 0.08);
+}
+
+.axis-music-feedback.is-bad {
+  color: var(--hud-critical);
+  border-color: rgba(194, 125, 104, 0.4);
+  background: rgba(194, 125, 104, 0.08);
+}
+
+.axis-groove-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.axis-groove-row {
+  display: grid;
+  grid-template-columns: 36px repeat(16, minmax(0, 1fr));
+  gap: 3px;
+  align-items: center;
+}
+
+.axis-groove-lbl {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  color: var(--text-muted);
+}
+
+.axis-groove-step {
+  height: 16px;
+  border-radius: 4px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line-soft);
+  transition: transform 0.06s ease, background 0.06s ease;
+}
+
+.axis-groove-step.is-beat {
+  border-color: var(--line-strong);
+}
+
+.axis-groove-step.is-on {
+  background: rgba(200, 156, 100, 0.55);
+  border-color: var(--hud-violet);
+}
+
+.axis-groove-step.is-now {
+  transform: scale(1.12);
+  box-shadow: 0 0 0 1px var(--text-main);
+}
+
+.axis-pocket-keys {
+  display: grid;
+  grid-template-columns: repeat(13, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.axis-pocket-key {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  padding: 16px 4px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-main);
+  cursor: pointer;
+}
+
+.axis-pocket-key.is-black {
+  background: var(--bg-void);
+  color: var(--hud-violet);
+  border-color: var(--line-soft);
+}
+
+.axis-pocket-key:active {
+  background: var(--hud-violet);
+  color: var(--text-inverse);
+}
+
+@media (max-width: 680px) {
+  .axis-music-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .axis-music-rate-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .axis-pocket-keys {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
 }
