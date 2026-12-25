@@ -18,7 +18,7 @@
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&display=swap"
     />
     <link rel="manifest" href="manifest.webmanifest" />
-    <link rel="stylesheet" href="styles.css?v=74" />
+    <link rel="stylesheet" href="styles.css?v=75" />
   </head>
   <body>
     <div class="boot-overlay" id="system-boot-overlay">
@@ -178,13 +178,24 @@
         </button>
       </nav>
 
-      <div class="hud-time-container" aria-label="Live watch">
-        <div class="rev-watch-dial">
+      <div class="hud-time-container" aria-label="Date and time">
+        <div>
           <div class="live-clock-text" id="hud-live-clock">—:—</div>
           <div class="live-date-text" id="hud-live-date">—</div>
         </div>
       </div>
     </header>
+
+    <!-- Rimless sunburst analog watch (3 hands: hour, minute, second) -->
+    <div class="rev-analog-watch" id="rev-analog-watch" aria-hidden="true" title="Local time">
+      <div class="rev-watch-face">
+        <span class="rev-watch-mark">THE REVOLUTION</span>
+        <span class="rev-hand rev-hand-hour" id="rev-hand-hour"></span>
+        <span class="rev-hand rev-hand-min" id="rev-hand-min"></span>
+        <span class="rev-hand rev-hand-sec" id="rev-hand-sec"></span>
+        <span class="rev-watch-pin"></span>
+      </div>
+    </div>
 
     <main class="axis-workspace">
       <div id="module-core" class="module-page active"></div>
@@ -254,7 +265,7 @@
     <script src="idle.js"></script>
     <script src="slider.js"></script>
     <script src="supabase.js"></script>
-    <script src="core.js?v=74"></script>
+    <script src="core.js?v=75"></script>
     <script src="modals.js"></script>
     <script src="fitness.js?v=74"></script>
     <script src="rituals.js?v=74"></script>
@@ -369,6 +380,8 @@
           jobs.push(() => applyLibraryServerRows(data.library.rows || [], { silent }));
         if (data.journal && typeof applyJournalServerRows === "function")
           jobs.push(() => applyJournalServerRows(data.journal.rows || [], { silent }));
+        if (data.banner && typeof applyRevBannerServerData === "function")
+          jobs.push(() => applyRevBannerServerData(data.banner, { silent }));
 
         let applied = 0;
         for (const job of jobs) {

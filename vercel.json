@@ -17,6 +17,10 @@
     {
       "path": "/api/mfp-sync",
       "schedule": "0 2 * * *"
+    },
+    {
+      "path": "/api/telegram?cron=evening-ping",
+      "schedule": "0 18 * * *"
     }
   ],
   "rewrites": [

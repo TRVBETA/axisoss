@@ -86,6 +86,98 @@ export async function loadHandoffState() {
     };
 }
 
+export async function recordSleepHandoffEvent(event, { logDate: rawDate } = {}) {
+    const cleanEvent = String(event || '').trim().toLowerCase();
+    if (cleanEvent !== 'wake' && cleanEvent !== 'sleep') {
+        throw new Error('INVALID SLEEP EVENT');
+    }
+    const now = new Date();
+    const logDate = normalizeDate(rawDate);
+    const nowIso = now.toISOString();
+    const wakeTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const headers = supabaseHeaders({ Prefer: 'resolution=merge-duplicates,return=representation' });
+
+    if (cleanEvent === 'wake') {
+        const rows = await supabaseRequest(
+            'sleep_circadian_logs?select=log_date,hours_slept,wake_time,source_bridge,logged_at&order=logged_at.desc&limit=10'
+        );
+        const list = Array.isArray(rows) ? rows : [];
+        const lastSleep = list.find(r => String(r.source_bridge || '') === 'shortcut:sleep');
+        const newerWake = list.find(r => String(r.source_bridge || '') === 'shortcut:wake' && (!lastSleep || new Date(r.logged_at).getTime() > new Date(lastSleep.logged_at).getTime()));
+
+        let computedHours = null;
+        if (lastSleep && !newerWake) {
+            const gapMs = now.getTime() - new Date(lastSleep.logged_at).getTime();
+            const hours = gapMs / (1000 * 60 * 60);
+            if (hours > 0 && hours < 24) {
+                computedHours = Math.round(hours * 10) / 10;
+            }
+        }
+
+        const payload = {
+            log_date: logDate,
+            hours_slept: Number((computedHours ?? 0).toFixed(1)),
+            wake_time: wakeTime,
+            quality_rating: null,
+            source_bridge: 'shortcut:wake',
+            logged_at: nowIso
+        };
+        const written = await supabaseRequest('sleep_circadian_logs?on_conflict=log_date', { method: 'POST', headers, body: payload });
+        if (computedHours && computedHours > 0) {
+            await upsertDailyTelemetry({ sleep_hours: Number(computedHours.toFixed(1)) }, logDate);
+        }
+        return {
+            ok: true,
+            event: 'wake',
+            computedHours,
+            wakeTime,
+            row: Array.isArray(written) ? written[0] : written
+        };
+    }
+
+    const payload = {
+        log_date: logDate,
+        hours_slept: 0,
+        wake_time: '',
+        quality_rating: null,
+        source_bridge: 'shortcut:sleep',
+        logged_at: nowIso
+    };
+    const written = await supabaseRequest('sleep_circadian_logs?on_conflict=log_date', { method: 'POST', headers, body: payload });
+    return {
+        ok: true,
+        event: 'sleep',
+        row: Array.isArray(written) ? written[0] : written
+    };
+}
+
+export async function recordSleepHours(hoursInput, { wakeTime: rawWake, logDate: rawDate, source = 'telegram' } = {}) {
+    const hours = parseFloat(hoursInput);
+    if (!Number.isFinite(hours) || hours <= 0 || hours > 24) {
+        throw new Error('INVALID HOURS VALUE');
+    }
+    const now = new Date();
+    const logDate = normalizeDate(rawDate);
+    const wakeTime = String(rawWake || '').trim() || `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const payload = {
+        log_date: logDate,
+        hours_slept: Number(hours.toFixed(1)),
+        wake_time: wakeTime,
+        quality_rating: null,
+        source_bridge: source === 'health' ? 'shortcut:health' : 'shortcut:wake',
+        logged_at: now.toISOString()
+    };
+    const headers = supabaseHeaders({ Prefer: 'resolution=merge-duplicates,return=representation' });
+    const rows = await supabaseRequest('sleep_circadian_logs?on_conflict=log_date', { method: 'POST', headers, body: payload });
+    await upsertDailyTelemetry({ sleep_hours: payload.hours_slept }, logDate);
+    return {
+        ok: true,
+        hours: payload.hours_slept,
+        wakeTime,
+        row: Array.isArray(rows) ? rows[0] : rows
+    };
+}
+
 export default async function handler(req, res) {
     if (req.method === 'GET') {
         if (!isAuthenticatedRequest(req)) {

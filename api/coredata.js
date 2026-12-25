@@ -21,7 +21,7 @@ import {
   updateTodo
 } from '../lib/coreDataServer.js';
 import { getDailyTelemetry } from '../lib/dailyServer.js';
-import { fetchRitualsState } from '../lib/ritualsServer.js';
+import { fetchRitualsState, fetchBannerState, saveBannerState } from '../lib/ritualsServer.js';
 import { fetchFitnessFeed } from '../lib/fitnessServer.js';
 import { fetchNutritionSummary } from '../lib/nutritionServer.js';
 import { fetchJournalEntries } from '../lib/journalServer.js';
@@ -56,7 +56,8 @@ async function handleSyncDelta(_req, res) {
         })
     }),
     journal: async () => ({ rows: await fetchJournalEntries(120) }),
-    rituals: async () => fetchRitualsState()
+    rituals: async () => fetchRitualsState(),
+    banner: async () => fetchBannerState()
   };
 
   const keys = Object.keys(jobDefs);
@@ -99,6 +100,15 @@ export default async function handler(req, res) {
   const action = String(req.body?.action || '').trim().toLowerCase();
 
   try {
+    if (action === 'banner-save') {
+      const result = await saveBannerState({
+        mode: req.body?.mode,
+        text: req.body?.text,
+        drawing: req.body?.drawing
+      });
+      return res.status(200).json({ ok: true, ...result });
+    }
+
     if (action === 'balance') {
       const row = await updateBalance({
         id: req.body?.id,

@@ -9,6 +9,8 @@ import { fetchCoreData, toggleTodo, createTodo } from '../lib/coreDataServer.js'
 import { getDailyTelemetry } from '../lib/dailyServer.js';
 import { gradeDay } from '../lib/axisScoreV4.js';
 import { parseWorkoutText, writeWorkoutSession, inferSplitName, getMovementPatternForExercise, SPLIT_MAP, SPLIT_SPEC, SPLIT_RULES, FIXED_SPLIT_ORDER, getScheduledSplitForDate, getNextScheduledSplitForDate, getSplitDayState, setSplitDayState, undoLatestWorkoutSession } from '../lib/fitnessServer.js';
+import { recordSleepHandoffEvent, recordSleepHours } from './sleep.js';
+import { fetchRitualsState } from '../lib/ritualsServer.js';
 import { groqParseWorkout, hasGroqParser, shouldAttemptGroqFallback } from '../lib/groqWorkoutParser.js';
 import { geminiParseWorkout, hasGeminiParser } from '../lib/geminiWorkoutParser.js';
 const TELEGRAM_VOICE_MODEL = process.env.GROQ_TRANSCRIBE_MODEL || 'whisper-large-v3-turbo';
@@ -44,6 +46,26 @@ function rememberTelegramUpdate(updateId) {
 export { telegramTodoLabel, buildDashboardMessage, buildDashboardKeyboard, buildRitualPromptMessage, buildRitualCreatedMessage };
 
 export default async function handler(req, res) {
+    // ---- Scheduled 8pm Cairo evening debrief ping (Vercel Cron) ----
+    if (req.method === 'GET' && String(req.query?.cron || '') === 'evening-ping') {
+        const auth = req.headers.authorization || '';
+        const cronOk = !!(process.env.CRON_SECRET && auth === `Bearer ${process.env.CRON_SECRET}`);
+        if (!cronOk && !isAuthenticatedRequest(req)) {
+            return res.status(401).json({ ok: false, error: 'UNAUTHORIZED CRON' });
+        }
+        const masterChatId = String(process.env.AXIS_MASTER_CHAT_ID || '').trim();
+        if (!masterChatId || !process.env.TELEGRAM_BOT_TOKEN) {
+            return res.status(200).json({ ok: false, status: 'TELEGRAM_NOT_CONFIGURED' });
+        }
+        try {
+            const ping = await buildEveningPingMessage();
+            await safeTelegramReply(masterChatId, ping.text, { replyMarkup: buildDashboardKeyboard(ping.todos) });
+            return res.status(200).json({ ok: true, status: 'EVENING_PING_SENT', openTasks: ping.openCount });
+        } catch (err) {
+            return res.status(500).json({ ok: false, error: err.message || 'EVENING_PING_FAILED' });
+        }
+    }
+
     if (req.method !== 'POST') {
         if (!isAuthenticatedRequest(req)) {
             return res.status(200).json({ status: 'AXIS TELEGRAM BRIDGE // STANDBY' });
@@ -195,6 +217,36 @@ export default async function handler(req, res) {
             return res.status(200).json({ status: 'DASHBOARD_SENT' });
         }
 
+        if (lowered === '/ping' || lowered === '/debrief') {
+            const ping = await buildEveningPingMessage();
+            await safeTelegramReply(chatId, ping.text, { replyMarkup: buildDashboardKeyboard(ping.todos) });
+            return res.status(200).json({ status: 'EVENING_PING_SENT', openTasks: ping.openCount });
+        }
+
+        if (lowered === '/sleep' || lowered.startsWith('/sleep ')) {
+            const arg = lowered.slice('/sleep'.length).trim();
+            const parsedHrs = extractSleepHoursFromText(arg ? `slept ${arg}` : '');
+            if (parsedHrs) {
+                const logged = await recordSleepHours(parsedHrs);
+                await safeTelegramReply(chatId, `☀️ SLEEP LOGGED // ${logged.hours}h synced to today's V4 score.`, { replyMarkup: buildMainMenuInline() });
+                return res.status(200).json({ status: 'SLEEP_HOURS_LOGGED', hours: logged.hours });
+            }
+            await recordSleepHandoffEvent('sleep');
+            await safeTelegramReply(chatId, '🌙 SLEEP STARTED\nRest well. Tap ☀️ Wake (or send /wake) when you get up.', {
+                replyMarkup: buildInlineKeyboard([[{ text: '☀️ Wake', callback_data: 'sleep:wake' }, { text: '📊 Dashboard', callback_data: 'menu:dashboard' }]])
+            });
+            return res.status(200).json({ status: 'SLEEP_STARTED' });
+        }
+
+        if (lowered === '/wake') {
+            const resWake = await recordSleepHandoffEvent('wake');
+            const msg = resWake.computedHours
+                ? `☀️ WAKE LOGGED // ${resWake.computedHours}h synced to today's V4 score.`
+                : '☀️ WAKE LOGGED // (No prior /sleep tap found — send "slept 7.5h" to set hours directly.)';
+            await safeTelegramReply(chatId, msg, { replyMarkup: buildMainMenuInline() });
+            return res.status(200).json({ status: 'WAKE_LOGGED', hours: resWake.computedHours || null });
+        }
+
         if (lowered.startsWith('/ritual')) {
             const title = stripLeadingCommand(rawText).replace(/^\/ritual\b/i, '').trim();
             if (!title) {
@@ -261,6 +313,14 @@ export default async function handler(req, res) {
 
         const backdate = extractWorkoutBackdate(stripLeadingCommand(rawText));
         const payloadText = backdate.text;
+
+        const naturalSleepHours = extractSleepHoursFromText(payloadText);
+        if (naturalSleepHours) {
+            const logged = await recordSleepHours(naturalSleepHours);
+            await safeTelegramReply(chatId, `☀️ SLEEP LOGGED // ${logged.hours}h synced to today's V4 score.`, { replyMarkup: buildMainMenuInline() });
+            return res.status(200).json({ status: 'SLEEP_HOURS_LOGGED', hours: logged.hours });
+        }
+
         const localExercises = parseWorkoutText(payloadText);
         let exercises = localExercises;
         let usedGroq = false;
@@ -360,6 +420,25 @@ async function handleTelegramCallback(callback) {
         const payload = await buildDashboardMessage();
         await safeEditTelegramMessage(chatId, messageId, payload.text, { replyMarkup: buildDashboardKeyboard(payload.todos) });
         await safeAnswerCallback(callback.id, 'Refreshed');
+        return;
+    }
+
+    if (data === 'sleep:start') {
+        await recordSleepHandoffEvent('sleep');
+        const payload = await buildDashboardMessage();
+        await safeEditTelegramMessage(chatId, messageId, `🌙 Sleep started.\n\n${payload.text}`, { replyMarkup: buildDashboardKeyboard(payload.todos) });
+        await safeAnswerCallback(callback.id, '🌙 Sleep started');
+        return;
+    }
+
+    if (data === 'sleep:wake') {
+        const resWake = await recordSleepHandoffEvent('wake');
+        const payload = await buildDashboardMessage();
+        const banner = resWake.computedHours
+            ? `☀️ Wake logged (${resWake.computedHours}h).`
+            : '☀️ Wake logged (send "slept 7.5h" if no prior sleep tap).';
+        await safeEditTelegramMessage(chatId, messageId, `${banner}\n\n${payload.text}`, { replyMarkup: buildDashboardKeyboard(payload.todos) });
+        await safeAnswerCallback(callback.id, resWake.computedHours ? `☀️ ${resWake.computedHours}h` : '☀️ Wake logged');
         return;
     }
 
@@ -679,15 +758,84 @@ async function buildDashboardMessage() {
   return { text: lines.join('\n'), todos: openTasks };
 }
 
+function extractSleepHoursFromText(text) {
+  const clean = String(text || '').trim().toLowerCase();
+  if (!clean) return null;
+  const match = clean.match(/^(?:i\s+)?(?:slept|sleep)\s+(?:for\s+)?(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hour|hours)?\b/);
+  if (!match) return null;
+  const hours = parseFloat(match[1]);
+  if (!Number.isFinite(hours) || hours <= 0 || hours > 24) return null;
+  return Math.round(hours * 10) / 10;
+}
+
 function buildDashboardKeyboard(todos) {
   const open = (todos || []).filter(t => !t.is_done).slice(0, 8);
-  if (!open.length) return buildMainMenuInline();
   const rows = open.map((t, i) => ([
     { text: `${String.fromCharCode(65 + i)} • ${truncate(t.title, 24)}`, callback_data: `task:done:${t.id}` }
   ]));
-  rows.push([{ text: '⟲ Refresh', callback_data: 'dashboard:refresh' }]);
-  rows.push([{ text: 'Home', callback_data: 'menu:help' }]);
+  rows.push([
+    { text: '🌙 Sleep', callback_data: 'sleep:start' },
+    { text: '☀️ Wake', callback_data: 'sleep:wake' }
+  ]);
+  rows.push([
+    { text: '⟲ Refresh', callback_data: 'dashboard:refresh' },
+    { text: 'Home', callback_data: 'menu:help' }
+  ]);
   return buildInlineKeyboard(rows);
+}
+
+async function buildEveningPingMessage() {
+  const [daily, core, ritualsRes] = await Promise.all([
+    getDailyTelemetry().catch(() => ({})),
+    fetchCoreData().catch(() => ({ todos: [] })),
+    fetchRitualsState().catch(() => null)
+  ]);
+  const score = Number(daily?.day_score_v4 || 0);
+  const grade = gradeDay(score).label;
+  const mustWinDone = !!daily?.must_win_done_v4;
+  const todos = (core?.todos || []).filter(t => t.task_kind !== 'ritual');
+  const open = todos.filter(t => !t.is_done);
+
+  const pendingRituals = [];
+  if (ritualsRes?.state) {
+    const tk = ritualsRes.todayKey;
+    const bodyDone = (ritualsRes.state.bodyWorkDays?.[tk]?.doneIds || []).length;
+    if (bodyDone < 5) pendingRituals.push(`Body Work (${bodyDone}/5)`);
+    const neckEntry = ritualsRes.state.neck?.days?.[tk];
+    const neckDone = neckEntry?.completed || (neckEntry?.dirs?.length || 0) >= 4;
+    if (!neckDone) pendingRituals.push(`Neck Training (L${ritualsRes.state.neck?.level || 1})`);
+    const faceEntry = ritualsRes.state.face?.days?.[tk];
+    if (!faceEntry?.pm) pendingRituals.push('Face · PM Acretin/Recovery');
+  }
+
+  const lines = [
+    `🔔 THE REVOLUTION // EVENING CHECK-IN`,
+    `Score: ${score} (${grade}) · Must-win: ${mustWinDone ? 'DONE ✓' : 'OPEN ⚠️'}`,
+    ''
+  ];
+
+  if (open.length) {
+    lines.push(`REMAINING TASKS (${open.length}):`);
+    open.slice(0, 8).forEach((t, i) => {
+      lines.push(`${String.fromCharCode(65 + i)}. ${t.title}${t.must_win ? ' [MUST-WIN]' : ''}`);
+    });
+  } else {
+    lines.push('REMAINING TASKS: All clear ✓');
+  }
+
+  if (pendingRituals.length) {
+    lines.push('', `PENDING RITUALS: ${pendingRituals.join(' · ')}`);
+  }
+
+  const missingSignals = [];
+  if (!Number(daily?.sleep_hours || 0)) missingSignals.push('Sleep not logged');
+  if (!Number(daily?.protein_grams || 0)) missingSignals.push('MFP nutrition not synced');
+  if (missingSignals.length) {
+    lines.push('', `STILL MISSING: ${missingSignals.join(' · ')}`);
+  }
+
+  lines.push('', 'Tap a task below to finish it, or tap 🌙 Sleep when done for the night.');
+  return { text: lines.join('\n'), todos, openCount: open.length };
 }
 
 // "yesterday incline 80x8" / "2026-11-05 incline 80x8" / "5/11 incline 80x8" /
@@ -774,6 +922,8 @@ function buildHelpMessage() {
         '/split → full Sun/Mon/Tue/Wed spec & rules · /splitday → pick any day',
         '/ritual <text> → add a daily ritual',
         '/task <text> [#tag] [+N] → add a task with the same scoring as the site',
+        '/sleep · /wake · "slept 7.5h" → 1-tap or quick sleep log',
+        '/ping → evening remaining-tasks & rituals check-in',
         '/done → tasks',
         'food → log in MyFitnessPal (syncs automatically)'
     ].join('\n');

@@ -6283,3 +6283,215 @@ input[type="file"]::file-selector-button:hover {
   justify-content: space-between;
   width: 100%;
 }
+
+/* ==========================================
+   THE REVOLUTION // Rimless 3-Hand Analog Watch
+   + Floating Draggable Side-Popup Room Banner
+   ========================================== */
+
+/* Keep date cleanly in top bar; hide digital time on >=1280px where analog watch sits */
+@media (min-width: 1280px) {
+  header.hud-bar .hud-time-container {
+    position: static !important;
+    top: auto !important;
+    right: auto !important;
+  }
+
+  header.hud-bar .live-clock-text {
+    display: none;
+  }
+
+  header.hud-bar .live-date-text {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    margin-top: 0;
+  }
+}
+
+.rev-analog-watch {
+  display: none;
+}
+
+@media (min-width: 1280px) {
+  .rev-analog-watch {
+    display: block;
+    position: fixed;
+    top: 82px;
+    right: 24px;
+    width: 96px;
+    height: 96px;
+    z-index: 85;
+    pointer-events: none;
+  }
+}
+
+.rev-watch-face {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.14), transparent 52%),
+    radial-gradient(circle at 50% 50%, rgba(10, 10, 13, 0.25) 0%, rgba(4, 4, 6, 0.72) 100%),
+    conic-gradient(
+      from 15deg,
+      #1a1b1f 0deg,
+      #34363c 48deg,
+      #141518 105deg,
+      #2f3137 165deg,
+      #15161a 228deg,
+      #383a41 285deg,
+      #1a1b1f 360deg
+    );
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow:
+    0 14px 34px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 0 18px rgba(0, 0, 0, 0.48);
+  overflow: hidden;
+}
+
+.rev-watch-mark {
+  position: absolute;
+  top: 23px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--font-display);
+  font-size: 0.34rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  color: rgba(247, 244, 238, 0.42);
+  white-space: nowrap;
+}
+
+.rev-hand {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -100%) rotate(0deg);
+  transform-origin: 50% 100%;
+  border-radius: 999px;
+}
+
+.rev-hand-hour {
+  width: 2.5px;
+  height: 24px;
+  background: var(--text-main);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+
+.rev-hand-min {
+  width: 1.8px;
+  height: 35px;
+  background: rgba(247, 244, 238, 0.92);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+
+.rev-hand-sec {
+  width: 1px;
+  height: 40px;
+  background: var(--hud-violet);
+}
+
+.rev-watch-pin {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--hud-violet);
+  border: 1px solid #050507;
+  transform: translate(-50%, -50%);
+}
+
+/* Floating, Draggable Side-Popup Room Banner */
+.rev-banner-floating.is-collapsed {
+  position: fixed;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 92;
+}
+
+.rev-banner-edge-tab {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  padding: 12px 7px;
+  border-radius: 10px 0 0 10px;
+  border: 1px solid var(--line-strong);
+  border-right: none;
+  background: rgba(12, 12, 15, 0.9);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--text-muted);
+  font-family: var(--font-display);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  cursor: pointer;
+  box-shadow: -6px 0 20px rgba(0, 0, 0, 0.35);
+  transition: color 0.16s ease, background 0.16s ease, padding-right 0.16s ease;
+}
+
+.rev-banner-edge-tab:hover {
+  color: var(--hud-violet);
+  background: rgba(18, 18, 22, 0.96);
+  padding-right: 10px;
+}
+
+.rev-banner-floating.is-open {
+  position: fixed;
+  right: 22px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: min(520px, 92vw);
+  z-index: 95;
+}
+
+.rev-banner-floating .rev-banner-card {
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  border-color: var(--line-strong);
+}
+
+.rev-banner-drag-handle {
+  cursor: grab;
+  user-select: none;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.rev-banner-drag-handle:active {
+  cursor: grabbing;
+}
+
+.rev-banner-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rev-banner-brand-name {
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: var(--hud-violet);
+}
+
+.rev-banner-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rev-banner-text-display {
+  font-family: var(--font-display);
+  font-size: clamp(1.35rem, 3vw, 2rem);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  text-align: center;
+  padding: 22px 14px;
+  color: var(--text-main);
+}

@@ -147,18 +147,27 @@ function initCore() {
 function init12hClock() {
   const timeEl = document.getElementById("hud-live-clock");
   const dateEl = document.getElementById("hud-live-date");
+  const hourHand = document.getElementById("rev-hand-hour");
+  const minHand = document.getElementById("rev-hand-min");
+  const secHand = document.getElementById("rev-hand-sec");
 
   function update() {
     const now = new Date();
-    let h = now.getHours();
-    const m = String(now.getMinutes()).padStart(2, "0");
-    const s = String(now.getSeconds()).padStart(2, "0");
+    const rawH = now.getHours();
+    const rawM = now.getMinutes();
+    const rawS = now.getSeconds();
+    let h = rawH;
+    const m = String(rawM).padStart(2, "0");
+    const s = String(rawS).padStart(2, "0");
     const ampm = h >= 12 ? "PM" : "AM";
     h = h % 12;
     h = h ? h : 12;
     h = String(h).padStart(2, "0");
 
     if (timeEl) timeEl.textContent = `${h}:${m}:${s} ${ampm}`;
+    if (hourHand) hourHand.style.transform = `translate(-50%, -100%) rotate(${((rawH % 12) + rawM / 60) * 30}deg)`;
+    if (minHand) minHand.style.transform = `translate(-50%, -100%) rotate(${(rawM + rawS / 60) * 6}deg)`;
+    if (secHand) secHand.style.transform = `translate(-50%, -100%) rotate(${rawS * 6}deg)`;
 
     const days = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
     const months = [
@@ -454,20 +463,40 @@ let revBannerState = {
   tool: "pen", // 'pen' | 'eraser'
   color: "#c89c64",
   isDrawing: false,
+  pos: (() => {
+    try {
+      const p = JSON.parse(localStorage.getItem("rev_banner_pos") || "null");
+      if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) return p;
+    } catch {}
+    return null;
+  })(),
 };
+
+function ensureRevBannerMounted() {
+  let host = document.getElementById("rev-banner-wrap");
+  if (!host) {
+    host = document.createElement("div");
+    host.id = "rev-banner-wrap";
+    document.body.appendChild(host);
+  }
+  renderRevBannerOnly();
+}
 
 function renderRevBannerHTML() {
   if (!revBannerState.open) {
     return `
-        <section id="rev-banner-wrap" class="rev-banner-wrap is-collapsed">
-            <button type="button" class="rev-banner-toggle-btn" onclick="toggleRevBannerOpen(true)">+ Wall banner</button>
-        </section>
+        <div id="rev-banner-wrap" class="rev-banner-floating is-collapsed">
+            <button type="button" class="rev-banner-edge-tab" onclick="toggleRevBannerOpen(true)" title="Open room banner">BANNER</button>
+        </div>
     `;
   }
 
   const isText = revBannerState.mode !== "draw";
   const isPen = revBannerState.tool !== "eraser";
   const color = revBannerState.color || "#c89c64";
+  const posStyle = revBannerState.pos
+    ? `left: ${Math.max(8, Math.min(window.innerWidth - 120, revBannerState.pos.x))}px; top: ${Math.max(8, Math.min(window.innerHeight - 80, revBannerState.pos.y))}px; right: auto; transform: none;`
+    : "";
 
   const bodyHTML = isText
     ? `
@@ -475,7 +504,7 @@ function renderRevBannerHTML() {
             ${
               revBannerState.editingText
                 ? `<input id="rev-banner-text-input" class="rev-banner-text-input" type="text" maxlength="160" autocomplete="off" placeholder="Write your room banner…" value="${escapeHtml(revBannerState.text)}" oninput="updateRevBannerText(this.value)" onkeydown="handleRevBannerTextKey(event)" onblur="finishRevBannerTextEdit()" />`
-                : `<div class="rev-banner-text-display ${!revBannerState.text ? "is-empty" : ""}" role="button" tabindex="0" onclick="startRevBannerTextEdit()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();startRevBannerTextEdit();}" title="Click to edit banner text">${revBannerState.text ? escapeHtml(revBannerState.text) : "Click to pin a room banner…"}</div>`
+                : `<div class="rev-banner-text-display ${!revBannerState.text ? "is-empty" : ""}" role="button" tabindex="0" onclick="startRevBannerTextEdit()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();startRevBannerTextEdit();}" title="Click to edit banner text">${revBannerState.text ? escapeHtml(revBannerState.text) : "Click to pin your banner…"}</div>`
             }
         </div>
     `
@@ -497,33 +526,85 @@ function renderRevBannerHTML() {
     `;
 
   return `
-        <section id="rev-banner-wrap" class="rev-banner-wrap is-open">
+        <div id="rev-banner-wrap" class="rev-banner-floating is-open" style="${posStyle}">
             <div class="cockpit-card rev-banner-card">
-                <div class="rev-banner-head">
-                    <div class="rev-banner-mode-group" role="tablist" aria-label="Wall banner mode">
-                        <button type="button" class="rev-banner-mode-btn ${isText ? "is-active" : ""}" onclick="setRevBannerMode('text')">Banner</button>
-                        <button type="button" class="rev-banner-mode-btn ${!isText ? "is-active" : ""}" onclick="setRevBannerMode('draw')">Draw</button>
+                <div class="rev-banner-head rev-banner-drag-handle" id="rev-banner-drag-handle" title="Drag to move banner">
+                    <div class="rev-banner-brand">
+                        <!-- CUSTOM LOGO SLOT -->
+                        <span class="rev-banner-brand-name">THE REVOLUTION</span>
                     </div>
-                    <div class="rev-banner-head-actions">
-                        ${isText && !revBannerState.editingText ? `<button type="button" class="tactical-btn tactical-btn-sm rev-banner-edit-btn" onclick="startRevBannerTextEdit()">Edit</button>` : ""}
-                        <button type="button" class="tactical-btn tactical-btn-sm rev-banner-hide-btn" onclick="toggleRevBannerOpen(false)">Hide</button>
+                    <div class="rev-banner-head-right">
+                        <div class="rev-banner-mode-group" role="tablist" aria-label="Wall banner mode">
+                            <button type="button" class="rev-banner-mode-btn ${isText ? "is-active" : ""}" onclick="setRevBannerMode('text')">Banner</button>
+                            <button type="button" class="rev-banner-mode-btn ${!isText ? "is-active" : ""}" onclick="setRevBannerMode('draw')">Draw</button>
+                        </div>
+                        ${isText && !revBannerState.editingText ? `<button type="button" class="rev-banner-edit-btn" onclick="startRevBannerTextEdit()">Edit</button>` : ""}
+                        <button type="button" class="rev-banner-hide-btn" onclick="toggleRevBannerOpen(false)" aria-label="Close banner">×</button>
                     </div>
                 </div>
                 ${bodyHTML}
             </div>
-        </section>
+        </div>
     `;
+}
+
+function initRevBannerDrag() {
+  const wrap = document.getElementById("rev-banner-wrap");
+  const handle = document.getElementById("rev-banner-drag-handle");
+  if (!wrap || !handle) return;
+
+  let dragging = false;
+  let offsetX = 0;
+  let offsetY = 0;
+
+  handle.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("button, input, textarea")) return;
+    dragging = true;
+    const rect = wrap.getBoundingClientRect();
+    offsetX = e.clientX - rect.left;
+    offsetY = e.clientY - rect.top;
+    wrap.style.left = `${rect.left}px`;
+    wrap.style.top = `${rect.top}px`;
+    wrap.style.right = "auto";
+    wrap.style.transform = "none";
+    handle.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+
+  handle.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const x = Math.max(8, Math.min(window.innerWidth - 100, e.clientX - offsetX));
+    const y = Math.max(8, Math.min(window.innerHeight - 60, e.clientY - offsetY));
+    wrap.style.left = `${x}px`;
+    wrap.style.top = `${y}px`;
+    revBannerState.pos = { x: Math.round(x), y: Math.round(y) };
+  });
+
+  const endDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    try {
+      if (revBannerState.pos) {
+        localStorage.setItem("rev_banner_pos", JSON.stringify(revBannerState.pos));
+      }
+    } catch {}
+  };
+  handle.addEventListener("pointerup", endDrag);
+  handle.addEventListener("pointercancel", endDrag);
 }
 
 function renderRevBannerOnly() {
   const wrap = document.getElementById("rev-banner-wrap");
   if (!wrap) {
-    renderCoreHome();
+    ensureRevBannerMounted();
     return;
   }
   wrap.outerHTML = renderRevBannerHTML();
-  if (revBannerState.open && revBannerState.mode === "draw") {
-    initRevBannerCanvas();
+  if (revBannerState.open) {
+    initRevBannerDrag();
+    if (revBannerState.mode === "draw") {
+      initRevBannerCanvas();
+    }
   }
 }
 
@@ -548,6 +629,7 @@ function setRevBannerMode(mode) {
   try {
     localStorage.setItem("rev_banner_mode", next);
   } catch {}
+  scheduleRevBannerServerSave();
   renderRevBannerOnly();
 }
 
@@ -585,6 +667,7 @@ function finishRevBannerTextEdit() {
   try {
     localStorage.setItem("rev_banner_text", revBannerState.text);
   } catch {}
+  scheduleRevBannerServerSave();
   renderRevBannerOnly();
 }
 
@@ -612,6 +695,7 @@ function clearRevBannerCanvas() {
   try {
     localStorage.removeItem("rev_banner_drawing");
   } catch {}
+  scheduleRevBannerServerSave("");
 }
 
 function initRevBannerCanvas() {
@@ -673,7 +757,9 @@ function initRevBannerCanvas() {
 
   function saveCanvasDrawing() {
     try {
-      localStorage.setItem("rev_banner_drawing", canvas.toDataURL("image/png"));
+      const dataUrl = canvas.toDataURL("image/png");
+      localStorage.setItem("rev_banner_drawing", dataUrl);
+      scheduleRevBannerServerSave(dataUrl);
     } catch {}
   }
 
@@ -747,8 +833,6 @@ function renderCoreHomeNow() {
   const destinyActive = Number(todayTelemetry.destinyTier || 0) > 0;
 
   container.innerHTML = `
-        ${renderRevBannerHTML()}
-
         <section class="axis-hero-grid">
             <div class="cockpit-card axis-score-card">
                 <div class="axis-panel-head">
@@ -896,8 +980,67 @@ function renderCoreHomeNow() {
         </section>
     `;
 
-  if (revBannerState.open && revBannerState.mode === "draw") {
-    initRevBannerCanvas();
+  ensureRevBannerMounted();
+}
+
+let revBannerSaveTimer = null;
+
+function scheduleRevBannerServerSave(explicitDrawing = null) {
+  clearTimeout(revBannerSaveTimer);
+  revBannerSaveTimer = setTimeout(async () => {
+    if (
+      !window.axisAuthState?.authenticated ||
+      typeof supabaseClient === "undefined" ||
+      supabaseClient.mode !== "online"
+    ) {
+      return;
+    }
+    const drawing =
+      explicitDrawing !== null
+        ? explicitDrawing
+        : localStorage.getItem("rev_banner_drawing") || "";
+    try {
+      await fetch("/api/coredata", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "banner-save",
+          mode: revBannerState.mode || "text",
+          text: revBannerState.text || "",
+          drawing,
+        }),
+      });
+    } catch {}
+  }, 600);
+}
+
+function applyRevBannerServerData(payload, { silent = true } = {}) {
+  const st = payload?.state;
+  if (!st || !payload.persisted) return;
+  if (revBannerState.editingText || revBannerState.isDrawing) return;
+  let changed = false;
+  if (typeof st.text === "string" && st.text !== revBannerState.text) {
+    revBannerState.text = st.text;
+    try { localStorage.setItem("rev_banner_text", st.text); } catch {}
+    changed = true;
+  }
+  if (st.mode === "draw" || st.mode === "text") {
+    if (st.mode !== revBannerState.mode) {
+      revBannerState.mode = st.mode;
+      try { localStorage.setItem("rev_banner_mode", st.mode); } catch {}
+      changed = true;
+    }
+  }
+  if (typeof st.drawing === "string") {
+    const cur = localStorage.getItem("rev_banner_drawing") || "";
+    if (st.drawing !== cur) {
+      try { localStorage.setItem("rev_banner_drawing", st.drawing); } catch {}
+      changed = true;
+    }
+  }
+  if (changed && revBannerState.open) {
+    renderRevBannerOnly();
   }
 }
 
