@@ -344,6 +344,7 @@
         {
           name: 'Floor L-Sit Holds',
           vid: 'cu0fHp8HCDo',
+          plate: 'assets/rituals/floor_lsit.jpg',
           channel: 'FitnessFAQs',
           prescription: '4 sets × 12s holds',
           tempoLabel: '12s MAX DEPRESSION',
@@ -378,6 +379,7 @@
         {
           name: 'Towel Max Iso Pull',
           vid: 'TEH7zoPIJRA',
+          plate: 'assets/rituals/towel_iso.jpg',
           channel: 'Mike Dewar | J2FIT',
           prescription: '3 sets × 6s max pull',
           tempoLabel: '1s RAMP → 5s 100% PULL',
@@ -395,6 +397,7 @@
         {
           name: 'Backpack Suitcase March',
           vid: 'FWLIxyvYgTM',
+          plate: 'assets/rituals/suitcase_march.svg',
           channel: 'Mission MVMT',
           prescription: '2 sets × 45s / hand',
           tempoLabel: 'SLOW ANTI-LEAN MARCH',
@@ -435,6 +438,7 @@
           {
             name: 'Plantar Fascia Shear',
             vid: 'P3oBz2S511Y',
+            plate: 'assets/rituals/plantar_shear.jpg',
             channel: 'Elite Performance Institute',
             prescription: '45s / foot (1 set)',
             tempoLabel: 'SLOW SHEAR + 5s EXHALE',
@@ -454,6 +458,7 @@
           {
             name: 'Barefoot Pogo Hops',
             vid: '7SIfCcfP4g0',
+            plate: 'assets/rituals/pogo_hops.jpg',
             channel: 'The Irish Physio TV',
             prescription: '2 sets × 30s hops',
             tempoLabel: 'CRISP SILENT CONTACTS',
@@ -470,6 +475,7 @@
           {
             name: 'AM Spiral & Arm Whips',
             vid: 'FhOrCVrUKm4',
+            plate: 'assets/rituals/am_spiral.jpg',
             startSec: 56,
             bonusVid: 'FhOrCVrUKm4',
             bonusStartSec: 364,
@@ -512,6 +518,7 @@
           {
             name: '90/90 IR Lift-Offs (Strength)',
             vid: 'QACgiz_vMyM',
+            plate: 'assets/rituals/hip_ir_9090.jpg',
             bonusVid: '31FPKiJVO7k',
             bonusLabel: 'Conor Harris ↗',
             channel: 'B4 Fitness',
@@ -524,6 +531,7 @@
           {
             name: 'Standing Closed-Chain IR',
             vid: '31FPKiJVO7k',
+            plate: 'assets/rituals/standing_ir.jpg',
             channel: 'Conor Harris',
             prescription: '6 reps × 5s (Right)',
             tempoLabel: '5s LOADED IR / 3s REST',
@@ -544,6 +552,7 @@
           {
             name: 'ATG Split Squat (3-1-1)',
             vid: '9I06taRrGyI',
+            plate: 'assets/rituals/atg_split.jpg',
             channel: 'Ruben Parada',
             prescription: '2 sets × 6 reps / leg',
             tempoLabel: '3s LOWER · 1s PAUSE · 1s UP',
@@ -585,6 +594,7 @@
           {
             name: 'Serratus Wall Slides',
             vid: 'rel5a-IqhhE',
+            plate: 'assets/rituals/wall_slides.svg',
             channel: 'Squat University',
             prescription: '2 sets × 8 reps',
             tempoLabel: '2s UP · 2s PRESS · 2s DOWN',
@@ -605,6 +615,7 @@
           {
             name: 'Pseudo-Planche Push-Up Plus',
             vid: 'TZ63httkob4',
+            plate: 'assets/rituals/planche_pushup.jpg',
             channel: 'FitnessFAQs',
             prescription: '2 sets × 8 reps (Off-Gym)',
             tempoLabel: '3s DOWN · 1s PAUSE · 2s PLUS',
@@ -645,6 +656,7 @@
           {
             name: 'PRI 90/90 Breathing (4-8-3)',
             vid: '3x2uhhcu-LA',
+            plate: 'assets/rituals/pri_9090.jpg',
             channel: 'Neal Hallinan',
             prescription: '8 breaths (~2 min)',
             tempoLabel: '4s IN · 8s EXHALE · 3s PAUSE',
@@ -665,6 +677,7 @@
           {
             name: 'Spiral Open-Book',
             vid: 'peeW19ofFUg',
+            plate: 'assets/rituals/open_book.jpg',
             channel: 'Elite Performance Institute',
             prescription: '5 breaths / side',
             tempoLabel: '4s IN · 6s OPEN EXHALE',
@@ -705,6 +718,7 @@
           {
             name: '3×3m Switch-Stance Rounds',
             vid: 'J4j3AOVWuHE',
+            plate: 'assets/rituals/shadowboxing.jpg',
             channel: 'Tony Jeffries',
             prescription: '3 rounds × 3:00',
             tempoLabel: '3:00 WORK / 1:00 NASAL REST',
@@ -1761,7 +1775,43 @@
           <span class="ritual-spec-v">${escapeRitualHtml(sub.restLabel || 'As needed')}</span>
         </div>
       </div>
+
+      ${sub.plate ? `
+        <div class="ritual-plate-card" onclick="window.axisRituals.openPlateLightbox('${escapeRitualHtml(sub.plate)}', '${escapeRitualHtml(sub.name)}', '${escapeRitualHtml(sub.focus || '')}')" role="button" tabindex="0" title="Tap to inspect form plate fullscreen">
+          <div class="ritual-plate-head">
+            <span class="ritual-plate-tag">START</span>
+            <span class="font-mono text-muted" style="font-size: 0.64rem; letter-spacing: 0.1em;">FORM PLATE • TAP TO EXPAND ⤢</span>
+            <span class="ritual-plate-tag is-peak">PEAK</span>
+          </div>
+          <img src="${escapeRitualHtml(sub.plate)}" alt="${escapeRitualHtml(sub.name)} biomechanics" class="ritual-plate-img" loading="eager" />
+        </div>
+      ` : ''}
     `;
+  }
+
+  function openPlateLightbox(src, title, caption) {
+    closePlateLightbox();
+    const portal = document.createElement('div');
+    portal.id = 'ritual-plate-lightbox';
+    portal.className = 'ritual-plate-lightbox';
+    portal.onclick = (e) => { if (e.target === portal) closePlateLightbox(); };
+    portal.innerHTML = `
+      <div class="ritual-plate-modal">
+        <div class="row" style="justify-content: space-between; align-items: center; gap: 10px;">
+          <span class="font-mono" style="font-size: 0.78rem; color: var(--hud-violet); letter-spacing: 0.1em;">${escapeRitualHtml(title || 'FORM PLATE').toUpperCase()}</span>
+          <button type="button" class="tactical-btn tactical-btn-sm" onclick="window.axisRituals.closePlateLightbox()">Close</button>
+        </div>
+        <div class="ritual-plate-modal-frame">
+          <img src="${escapeRitualHtml(src)}" alt="${escapeRitualHtml(title || 'Form plate')}" />
+        </div>
+        ${caption ? `<div class="text-sm text-muted" style="line-height: 1.5;">${escapeRitualHtml(caption)}</div>` : ''}
+      </div>
+    `;
+    document.body.appendChild(portal);
+  }
+
+  function closePlateLightbox() {
+    document.getElementById('ritual-plate-lightbox')?.remove();
   }
 
   function renderRitualsView() {
@@ -2008,6 +2058,14 @@
         </div>
 
         ${ritualsState.neckGuideOpen ? `
+          <div class="ritual-plate-card" onclick="window.axisRituals.openPlateLightbox('assets/rituals/neck_4way.svg', '4-Way Gravity Neck Positions', 'Supine Flexion · Prone Extension · Side-Lying Left & Right cleanly off bed edge.')" role="button" tabindex="0">
+            <div class="ritual-plate-head">
+              <span class="ritual-plate-tag">FLEX / EXT</span>
+              <span class="font-mono text-muted" style="font-size: 0.64rem; letter-spacing: 0.1em;">4-WAY GRAVITY POSITIONS • TAP TO EXPAND ⤢</span>
+              <span class="ritual-plate-tag is-peak">SIDE L / R</span>
+            </div>
+            <img src="assets/rituals/neck_4way.svg" alt="4-Way Gravity Neck Positions" class="ritual-plate-img" />
+          </div>
           <div class="grid grid-cols-1 md-grid-cols-2" style="gap: 10px; padding-top: 8px; border-top: 1px solid var(--line-soft);">
             <div class="ritual-meta-box">
               <span class="axis-section-overline" style="color: var(--hud-violet);">Full 6-Level Progression</span>
@@ -2159,6 +2217,8 @@
     toggleTimer,
     stepPacer,
     resetTimer,
+    openPlateLightbox,
+    closePlateLightbox,
     toggleAmSpf: toggleFaceAmSpf,
     setFacePm: setFacePmMode,
     setFaceStart: setFaceStartDate,

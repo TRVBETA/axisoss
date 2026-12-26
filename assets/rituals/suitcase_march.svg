@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">
+  <defs>
+    <radialGradient id="obliqueGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#c89c64" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#c89c64" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="960" height="540" fill="#0a0a0d"/>
+  <line x1="480" y1="48" x2="480" y2="492" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.2"/>
+  <line x1="90" y1="474" x2="410" y2="474" stroke="#ede8df" stroke-opacity="0.22" stroke-width="1.5"/>
+  <line x1="550" y1="474" x2="870" y2="474" stroke="#ede8df" stroke-opacity="0.22" stroke-width="1.5"/>
+  <!-- Left panel: Tall standing suitcase hold -->
+  <g stroke="#ede8df" stroke-width="2.4" fill="#1c1c21" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="248" cy="112" r="22"/>
+    <path d="M214 152 L282 152 L274 282 L222 282 Z"/>
+    <path d="M232 282 L230 468 M264 282 L266 468" fill="none" stroke-width="16" stroke="#1e1e24"/>
+    <path d="M232 282 L230 468 M264 282 L266 468" fill="none" stroke-width="2.4"/>
+    <!-- Left arm free, Right arm holding backpack -->
+    <path d="M282 162 L292 276" fill="none" stroke-width="12" stroke="#222228"/>
+    <path d="M282 162 L292 276" fill="none" stroke-width="2.4"/>
+    <path d="M214 162 L198 286" fill="none" stroke-width="12" stroke="#222228"/>
+    <path d="M214 162 L198 286" fill="none" stroke-width="2.4"/>
+    <!-- Backpack in right hand (viewer left) -->
+    <rect x="166" y="294" width="54" height="72" rx="12" fill="#25221e" stroke="#c89c64" stroke-width="2"/>
+    <path d="M184 294 C184 280 202 280 202 294" fill="none" stroke="#c89c64" stroke-width="2"/>
+  </g>
+  <!-- Right panel: High-knee march, strict vertical spine -->
+  <ellipse cx="754" cy="238" rx="28" ry="48" fill="url(#obliqueGlow)"/>
+  <line x1="720" y1="74" x2="720" y2="474" stroke="#c89c64" stroke-opacity="0.35" stroke-dasharray="5 6" stroke-width="1.5"/>
+  <g stroke="#ede8df" stroke-width="2.4" fill="#1c1c21" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="720" cy="112" r="22"/>
+    <path d="M686 152 L754 152 L746 282 L694 282 Z"/>
+    <!-- Planted straight leg + lifted knee -->
+    <path d="M704 282 L704 468" fill="none" stroke-width="16" stroke="#1e1e24"/>
+    <path d="M704 282 L704 468" fill="none" stroke-width="2.4"/>
+    <path d="M736 282 L754 316 L748 394" fill="none" stroke-width="16" stroke="#1e1e24"/>
+    <path d="M736 282 L754 316 L748 394" fill="none" stroke-width="2.4"/>
+    <path d="M754 162 L766 274" fill="none" stroke-width="12" stroke="#222228"/>
+    <path d="M754 162 L766 274" fill="none" stroke-width="2.4"/>
+    <path d="M686 162 L670 286" fill="none" stroke-width="12" stroke="#222228"/>
+    <path d="M686 162 L670 286" fill="none" stroke-width="2.4"/>
+    <rect x="638" y="294" width="54" height="72" rx="12" fill="#25221e" stroke="#c89c64" stroke-width="2"/>
+    <path d="M656 294 C656 280 674 280 674 294" fill="none" stroke="#c89c64" stroke-width="2"/>
+  </g>
+  <!-- Anti-tilt vertical gold arrows -->
+  <g stroke="#c89c64" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M786 272 L786 196"/>
+    <path d="M778 208 L786 194 L794 208"/>
+    <path d="M768 358 L768 312"/>
+    <path d="M761 322 L768 310 L775 322"/>
+  </g>
+</svg>

@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">
+  <defs>
+    <radialGradient id="neckGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#c89c64" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#c89c64" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="960" height="540" fill="#0a0a0d"/>
+  <!-- 2x2 minimalist grid -->
+  <line x1="480" y1="28" x2="480" y2="512" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.2"/>
+  <line x1="32" y1="270" x2="928" y2="270" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.2"/>
+
+  <!-- Top-Left: Supine Flexion -->
+  <rect x="64" y="182" width="244" height="22" rx="4" fill="#17171c" stroke="#ede8df" stroke-opacity="0.28"/>
+  <ellipse cx="326" cy="146" rx="28" ry="22" fill="url(#neckGlow)"/>
+  <g stroke="#ede8df" stroke-width="2.2" fill="#1d1d22" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M90 176 L304 176 L304 148 L120 148 Z"/>
+    <path d="M304 162 L338 142" stroke-width="11" stroke="#222228"/>
+    <path d="M304 162 L338 142"/>
+    <circle cx="354" cy="126" r="22"/>
+  </g>
+  <path d="M366 156 Q378 134 366 106" fill="none" stroke="#c89c64" stroke-width="3" stroke-linecap="round"/>
+  <path d="M359 116 L366 104 L376 114" fill="none" stroke="#c89c64" stroke-width="3" stroke-linecap="round"/>
+
+  <!-- Top-Right: Prone Extension -->
+  <rect x="544" y="182" width="244" height="22" rx="4" fill="#17171c" stroke="#ede8df" stroke-opacity="0.28"/>
+  <ellipse cx="806" cy="144" rx="28" ry="22" fill="url(#neckGlow)"/>
+  <g stroke="#ede8df" stroke-width="2.2" fill="#1d1d22" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M570 176 L784 176 L784 148 L600 148 Z"/>
+    <path d="M784 162 L820 144" stroke-width="11" stroke="#222228"/>
+    <path d="M784 162 L820 144"/>
+    <circle cx="838" cy="136" r="22"/>
+  </g>
+  <path d="M846 168 L846 114" fill="none" stroke="#c89c64" stroke-width="3" stroke-linecap="round"/>
+  <path d="M838 124 L846 112 L854 124" fill="none" stroke="#c89c64" stroke-width="3" stroke-linecap="round"/>
+
+  <!-- Bottom-Left: Side Bend Left -->
+  <rect x="64" y="424" width="244" height="22" rx="4" fill="#17171c" stroke="#ede8df" stroke-opacity="0.28"/>
+  <ellipse cx="326" cy="382" rx="26" ry="24" fill="url(#neckGlow)"/>
+  <g stroke="#ede8df" stroke-width="2.2" fill="#1d1d22" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M90 418 L304 418 L304 388 L120 388 Z"/>
+    <path d="M304 402 L340 384" stroke-width="11" stroke="#222228"/>
+    <path d="M304 402 L340 384"/>
+    <circle cx="358" cy="374" r="22"/>
+  </g>
+  <path d="M366 404 Q378 380 364 352" fill="none" stroke="#c89c64" stroke-width="3" stroke-linecap="round"/>
+  <path d="M356 362 L364 350 L374 360" fill="none" stroke="#c89c64" stroke-width="3" stroke-linecap="round"/>
+
+  <!-- Bottom-Right: Side Bend Right -->
+  <rect x="652" y="424" width="244" height="22" rx="4" fill="#17171c" stroke="#ede8df" stroke-opacity="0.28"/>
+  <ellipse cx="634" cy="382" rx="26" ry="24" fill="url(#neckGlow)"/>
+  <g stroke="#ede8df" stroke-width="2.2" fill="#1d1d22" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M870 418 L656 418 L656 388 L840 388 Z"/>
+    <path d="M656 402 L620 384" stroke-width="11" stroke="#222228"/>
+    <path d="M656 402 L620 384"/>
+    <circle cx="602" cy="374" r="22"/>
+  </g>
+  <path d="M594 404 Q582 380 596 352" fill="none" stroke="#c89c64" stroke-width="3" stroke-linecap="round"/>
+  <path d="M586 360 L596 350 L604 362" fill="none" stroke="#c89c64" stroke-width="3" stroke-linecap="round"/>
+</svg>

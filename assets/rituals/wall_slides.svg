@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">
+  <defs>
+    <radialGradient id="serrGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#c89c64" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#c89c64" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="960" height="540" fill="#0a0a0d"/>
+  <line x1="480" y1="48" x2="480" y2="492" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.2"/>
+  <!-- Left panel: START -->
+  <line x1="336" y1="68" x2="336" y2="472" stroke="#ede8df" stroke-opacity="0.32" stroke-width="3"/>
+  <line x1="110" y1="472" x2="366" y2="472" stroke="#ede8df" stroke-opacity="0.22" stroke-width="1.5"/>
+  <g fill="#1c1c21" stroke="#ede8df" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="242" cy="142" r="22"/>
+    <path d="M236 164 C226 200 222 250 226 302 L262 302 C268 252 266 202 258 166 Z"/>
+    <path d="M226 302 L214 390 L220 468 M254 302 L264 390 L270 468" fill="none" stroke-width="16" stroke="#1e1e24"/>
+    <path d="M226 302 L214 390 L220 468 M254 302 L264 390 L270 468" fill="none" stroke-width="2.4"/>
+    <!-- Forearm pressed on wall at shoulder height -->
+    <path d="M254 190 L318 222 L322 156" fill="none" stroke-width="13" stroke="#222228"/>
+    <path d="M254 190 L318 222 L322 156" fill="none" stroke-width="2.4"/>
+  </g>
+  <!-- Right panel: PEAK PROTRACTION SLIDE UP -->
+  <line x1="816" y1="68" x2="816" y2="472" stroke="#ede8df" stroke-opacity="0.32" stroke-width="3"/>
+  <line x1="590" y1="472" x2="846" y2="472" stroke="#ede8df" stroke-opacity="0.22" stroke-width="1.5"/>
+  <ellipse cx="744" cy="216" rx="34" ry="42" fill="url(#serrGlow)"/>
+  <g fill="#1c1c21" stroke="#ede8df" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="722" cy="142" r="22"/>
+    <path d="M716 164 C708 200 706 250 710 302 L746 302 C752 252 750 202 742 166 Z"/>
+    <path d="M710 302 L698 390 L704 468 M738 302 L748 390 L754 468" fill="none" stroke-width="16" stroke="#1e1e24"/>
+    <path d="M710 302 L698 390 L704 468 M738 302 L748 390 L754 468" fill="none" stroke-width="2.4"/>
+    <!-- Forearms slid high + pressing into wall -->
+    <path d="M738 186 L798 164 L802 98" fill="none" stroke-width="13" stroke="#222228"/>
+    <path d="M738 186 L798 164 L802 98" fill="none" stroke-width="2.4"/>
+  </g>
+  <!-- Gold upward slide + forward protraction arrows -->
+  <g stroke="#c89c64" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M782 158 L782 96"/>
+    <path d="M774 108 L782 94 L790 108"/>
+    <path d="M744 210 L788 210"/>
+    <path d="M776 202 L790 210 L776 218"/>
+  </g>
+</svg>
