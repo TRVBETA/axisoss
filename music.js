@@ -160,6 +160,7 @@
 
     // Adaptive Parallel Ear Dojo state
     earMode: 'modes', // modes | degrees | progressions | chords
+    dojoSubMode: 'learn', // learn | test
     activeStepByMode: {
       modes: 'm_step1',
       degrees: 'd_step1',
@@ -170,6 +171,7 @@
     degreeMinor: true,
     earQuestion: null,
     earFeedback: null,
+    earPlayedOnce: false,
     previewSelectId: '',
 
     // Groove Lab state
@@ -247,7 +249,9 @@
     const el = document.getElementById('axis-audio-status-label');
     const eng = audio();
     if (el && eng && typeof eng.getStatusLabel === 'function') {
-      el.textContent = eng.getStatusLabel();
+      const label = eng.getStatusLabel();
+      el.textContent = label.includes('LOADING') ? 'Loading…' : '';
+      el.title = label;
     }
   }
 
@@ -851,6 +855,7 @@
     const eng = audio();
     const steps = getDojoSteps(ui.earMode);
     const activeStep = getActiveStep(ui.earMode);
+    const stepIdx = activeStep ? steps.findIndex((s) => s.id === activeStep.id) : 0;
     const nextStep = getNextStep(ui.earMode);
     const stepItems = getStepItems(ui.earMode, activeStep);
     const mastery = activeStep ? getStepMastery(activeStep.id) : { recent: [], total: 0, correct: 0, mastered: false };
@@ -859,14 +864,13 @@
       startNewEarQuestion(false);
     }
 
-    const weakSpots = getWeakSpots(stepItems);
     const todayLog = getTodayLog();
     const acc = todayLog.earDrills ? Math.round((todayLog.earCorrect / todayLog.earDrills) * 100) : 0;
 
     const previewRoot = resolvePreviewRoot();
     const previewRootLabel = midiNoteName(previewRoot);
-    const drillRootLabel = ui.earQuestion ? midiNoteName(ui.earQuestion.root) : previewRootLabel;
-    const statusLabel = eng && typeof eng.getStatusLabel === 'function' ? eng.getStatusLabel() : 'YAMAHA GRAND PIANO';
+    const keyPillLabel = ui.parallelRoot === 'random' ? 'Random' : previewRootLabel;
+    const statusLabel = eng && typeof eng.getStatusLabel === 'function' ? eng.getStatusLabel() : 'Yamaha Grand Piano';
 
     const grooves = window.AXIS_MUSIC_DATA?.GROOVES || [];
     const activeGroove = grooves.find((g) => g.id === eng?.grooveId) || grooves[0];
@@ -891,146 +895,138 @@
       ? ui.previewSelectId
       : (stepItems[0]?.id || '');
 
-    return `
-      <section class="cockpit-card" style="padding: 12px 16px;">
-        <div class="row flex-wrap" style="justify-content: space-between; align-items: center; gap: 10px;">
-          <div class="row flex-wrap" style="gap: 8px; align-items: center;">
-            <span class="font-mono text-sm text-muted">INSTRUMENT:</span>
-            ${[
-              { id: 'piano', label: 'GRAND PIANO' },
-              { id: 'rhodes', label: 'RHODES' },
-              { id: 'guitar', label: 'NYLON GUITAR' }
-            ].map((t) => `
-              <button type="button" class="tactical-btn axis-music-pill ${eng?.instrument === t.id ? 'active' : ''}" onclick="window.axisMusic.setTimbre('${t.id}')">${t.label}</button>
-            `).join('')}
-          </div>
-          <span id="axis-audio-status-label" class="font-mono text-sm text-accent">${escapeHtml(statusLabel)}</span>
-        </div>
-      </section>
+    const shortLabel = (label) => String(label || '').split('(')[0].trim();
 
+    return `
       <section class="grid grid-cols-1 md-grid-cols-2" style="gap: 20px; align-items: start;">
         <div class="cockpit-card stack stack-md">
-          <div class="row flex-wrap" style="justify-content: space-between; align-items: center; gap: 8px;">
-            <span class="font-mono text-base font-semibold text-accent">PARALLEL EAR DOJO</span>
-            <span class="font-mono text-sm text-muted">TODAY: ${todayLog.earCorrect || 0}/${todayLog.earDrills || 0} (${acc}%)</span>
+          <div class="row flex-wrap" style="justify-content: space-between; align-items: center; gap: 10px;">
+            <div class="row" style="gap: 10px; align-items: center;">
+              <span class="font-mono text-base font-semibold text-accent">EAR DOJO</span>
+              <span class="font-mono text-sm text-muted">${todayLog.earCorrect || 0}/${todayLog.earDrills || 0} (${acc}%)</span>
+            </div>
+            <div class="row" style="gap: 8px; align-items: center;">
+              <span id="axis-audio-status-label" class="axis-audio-dot-label" title="${escapeHtml(statusLabel)}">${statusLabel.includes('LOADING') ? 'Loading…' : ''}</span>
+              <select class="tactical-select" style="padding: 4px 10px; min-width: 112px; font-size: 0.72rem;" aria-label="Instrument" onchange="window.axisMusic.setTimbre(this.value)">
+                <option value="piano" ${eng?.instrument === 'piano' ? 'selected' : ''}>Piano</option>
+                <option value="rhodes" ${eng?.instrument === 'rhodes' ? 'selected' : ''}>Rhodes</option>
+                <option value="guitar" ${eng?.instrument === 'guitar' ? 'selected' : ''}>Guitar</option>
+              </select>
+            </div>
           </div>
 
           <div class="row flex-wrap" style="gap: 6px;">
             ${[
-              { id: 'modes', label: 'MODES (PARALLEL)' },
-              { id: 'degrees', label: 'IN-KEY DEGREES' },
-              { id: 'progressions', label: 'PROGRESSIONS' },
-              { id: 'chords', label: 'CHORDS' }
+              { id: 'modes', label: 'Modes' },
+              { id: 'degrees', label: 'Degrees' },
+              { id: 'progressions', label: 'Progressions' },
+              { id: 'chords', label: 'Chords' }
             ].map((m) => `
               <button type="button" class="tactical-btn axis-music-pill ${ui.earMode === m.id ? 'active' : ''}" onclick="window.axisMusic.setEarMode('${m.id}')">${m.label}</button>
             `).join('')}
           </div>
 
-          ${steps.length ? `
-            <div class="axis-step-strip">
-              ${steps.map((st) => {
-                const m = getStepMastery(st.id);
-                const isAct = activeStep && st.id === activeStep.id;
-                return `
-                  <button type="button" class="axis-step-chip ${isAct ? 'is-active' : ''} ${m.mastered ? 'is-mastered' : ''}" onclick="window.axisMusic.setDojoStep('${st.id}')" title="${escapeHtml(st.title)}">
-                    STEP ${st.step}${m.mastered ? ' ✓' : ''}
-                  </button>
-                `;
-              }).join('')}
-            </div>
-
-            ${activeStep ? `
-              <div class="stack stack-sm">
-                <div class="row flex-wrap" style="justify-content: space-between; align-items: baseline; gap: 8px;">
-                  <div style="font-weight: 700; font-size: 1rem;">Step ${activeStep.step}: ${escapeHtml(activeStep.title)}</div>
-                  <span class="font-mono text-sm text-muted">${mastery.correct} / ${Math.max(10, mastery.total)} — need 8/10 to master</span>
+          ${activeStep ? `
+            <div class="stack stack-sm">
+              <div class="axis-stepper-row">
+                <div class="row" style="gap: 8px; align-items: center; min-width: 0;">
+                  <button type="button" class="axis-step-nav" ${stepIdx <= 0 ? 'disabled' : ''} onclick="window.axisMusic.stepDojo(-1)" aria-label="Previous step">‹</button>
+                  <div style="font-weight: 700; font-size: 0.98rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                    Step ${activeStep.step}/${steps.length}: ${escapeHtml(activeStep.title)}${mastery.mastered ? ' ✓' : ''}
+                  </div>
+                  <button type="button" class="axis-step-nav" ${stepIdx >= steps.length - 1 ? 'disabled' : ''} onclick="window.axisMusic.stepDojo(1)" aria-label="Next step">›</button>
                 </div>
-                <div class="text-sm text-muted" style="line-height: 1.5;">${escapeHtml(activeStep.focus)}</div>
-                <div class="axis-mastery-bar">
-                  <div class="axis-mastery-fill" style="width: ${Math.min(100, Math.round((mastery.correct / 10) * 100))}%;"></div>
+                <div class="row" style="gap: 8px; align-items: center;">
+                  <button type="button" class="axis-step-chip" onclick="window.axisMusic.cycleParallelRoot()" title="Change root key">Key: ${keyPillLabel}</button>
+                  <span class="font-mono text-sm text-muted">${mastery.correct}/10</span>
                 </div>
-                ${mastery.mastered && nextStep ? `
-                  <button type="button" class="tactical-btn tactical-btn-primary w-full" style="justify-content: center;" onclick="window.axisMusic.setDojoStep('${nextStep.id}')">
-                    STEP MASTERED — ADVANCE TO STEP ${nextStep.step} (${escapeHtml(nextStep.title)}) →
-                  </button>
-                ` : ''}
               </div>
-            ` : ''}
+              <div class="axis-mastery-bar">
+                <div class="axis-mastery-fill" style="width: ${Math.min(100, Math.round((mastery.correct / 10) * 100))}%;"></div>
+              </div>
+            </div>
           ` : ''}
 
-          <div class="axis-parallel-desk stack stack-sm">
-            <div class="row flex-wrap" style="justify-content: space-between; align-items: center; gap: 8px;">
-              <span class="font-mono text-sm text-muted">PARALLEL A/B DESK (SAME ROOT)</span>
-              <div class="row flex-wrap" style="gap: 4px;">
-                ${ROOT_OPTIONS.map((r) => `
-                  <button type="button" class="tactical-btn axis-music-pill ${ui.parallelRoot === r.midi ? 'active' : ''}" style="padding: 4px 8px !important;" onclick="window.axisMusic.setParallelRoot('${r.midi}')">${r.label}</button>
-                `).join('')}
-              </div>
-            </div>
+          <div class="axis-segmented" role="tablist" aria-label="Mode">
+            <button type="button" class="axis-seg-btn ${ui.dojoSubMode === 'learn' ? 'is-active' : ''}" onclick="window.axisMusic.setDojoSubMode('learn')">Learn</button>
+            <button type="button" class="axis-seg-btn ${ui.dojoSubMode === 'test' ? 'is-active' : ''}" onclick="window.axisMusic.setDojoSubMode('test')">Test</button>
+          </div>
 
-            ${stepItems.length <= 4 ? `
-              <div class="axis-ab-row">
-                ${stepItems.map((it) => `
-                  <button type="button" class="tactical-btn axis-music-pill" onclick="window.axisMusic.previewEarItem('${it.id}')">▶ HEAR ${previewRootLabel} ${escapeHtml(it.label.split('(')[0].trim())}</button>
-                `).join('')}
-              </div>
-            ` : `
-              <div class="row flex-wrap" style="gap: 8px; align-items: center;">
-                <select class="tactical-select flex-1" onchange="window.axisMusic.setPreviewSelect(this.value)">
-                  ${stepItems.map((it) => `<option value="${it.id}" ${it.id === selectedPreviewId ? 'selected' : ''}>${previewRootLabel} ${escapeHtml(it.label)}</option>`).join('')}
-                </select>
-                <button type="button" class="tactical-btn axis-music-pill" onclick="window.axisMusic.previewEarItem('${selectedPreviewId}')">▶ HEAR</button>
-              </div>
-            `}
+          ${ui.dojoSubMode === 'learn' ? `
+            <div class="stack stack-md">
+              ${activeStep ? `<div class="text-sm text-muted" style="line-height: 1.5;">${escapeHtml(activeStep.focus)}</div>` : ''}
 
-            ${activeStep && activeStep.diff ? `
-              <button type="button" class="tactical-btn axis-music-pill" style="border-color: var(--hud-violet); color: var(--hud-violet); justify-content: center;" onclick="window.axisMusic.playStepDiff()">
-                ▶ HEAR DIFFERENCE ON ${previewRootLabel}: ${escapeHtml(activeStep.diff.labelA)} vs ${escapeHtml(activeStep.diff.labelB)}
+              ${stepItems.length <= 4 ? `
+                <div class="axis-ab-row">
+                  ${stepItems.map((it) => `
+                    <button type="button" class="tactical-btn axis-dojo-preview-btn" onclick="window.axisMusic.previewEarItem('${it.id}')">▶ ${escapeHtml(shortLabel(it.label))}</button>
+                  `).join('')}
+                </div>
+              ` : `
+                <div class="row flex-wrap" style="gap: 8px; align-items: center;">
+                  <select class="tactical-select flex-1" onchange="window.axisMusic.setPreviewSelect(this.value)">
+                    ${stepItems.map((it) => `<option value="${it.id}" ${it.id === selectedPreviewId ? 'selected' : ''}>${previewRootLabel} ${escapeHtml(it.label)}</option>`).join('')}
+                  </select>
+                  <button type="button" class="tactical-btn axis-music-pill" onclick="window.axisMusic.previewEarItem('${selectedPreviewId}')">▶ Listen</button>
+                </div>
+              `}
+
+              ${activeStep && activeStep.diff ? `
+                <button type="button" class="tactical-btn w-full" style="justify-content: center; border-color: var(--hud-violet); color: var(--hud-violet);" onclick="window.axisMusic.playStepDiff()">
+                  ▶ Hear the 1-note difference (${escapeHtml(activeStep.diff.labelA)} vs ${escapeHtml(activeStep.diff.labelB)})
+                </button>
+              ` : ''}
+
+              <button type="button" class="tactical-btn tactical-btn-primary axis-dojo-play-btn w-full" onclick="window.axisMusic.setDojoSubMode('test')">
+                Start Test →
               </button>
-            ` : ''}
-          </div>
+            </div>
+          ` : `
+            <div class="stack stack-md">
+              <div class="row" style="gap: 8px; align-items: center;">
+                <button type="button" class="tactical-btn tactical-btn-primary axis-dojo-play-btn flex-1" onclick="window.axisMusic.playEar()">
+                  ${ui.earPlayedOnce ? '▶ Play Again' : '▶ Play'}
+                </button>
+                ${ui.earMode === 'degrees' ? `
+                  <button type="button" class="tactical-btn axis-music-pill" style="height: 46px;" onclick="window.axisMusic.toggleDegreeKey()">${ui.degreeMinor ? 'Minor' : 'Major'}</button>
+                ` : ''}
+              </div>
 
-          <div class="row flex-wrap" style="gap: 8px; align-items: center;">
-            <button type="button" class="tactical-btn tactical-btn-primary" onclick="window.axisMusic.playEar()">▶ PLAY DRILL (${drillRootLabel})</button>
-            ${ui.earMode === 'degrees' ? `
-              <button type="button" class="tactical-btn axis-music-pill" onclick="window.axisMusic.playEarCompare()">NOTE ONLY</button>
-              <button type="button" class="tactical-btn axis-music-pill" onclick="window.axisMusic.toggleDegreeKey()">${ui.degreeMinor ? 'KEY: MINOR' : 'KEY: MAJOR'}</button>
-            ` : ''}
-            ${ui.earMode === 'modes' ? `<button type="button" class="tactical-btn axis-music-pill" onclick="window.axisMusic.playEarCompare()">COMPARE BASELINE</button>` : ''}
-            <button type="button" class="tactical-btn" onclick="window.axisMusic.nextEar()">NEXT →</button>
-          </div>
+              <div class="axis-ear-grid">
+                ${stepItems.map((opt) => {
+                  let cls = '';
+                  if (ui.earFeedback) {
+                    if (opt.id === ui.earQuestion.item.id) cls = 'is-correct';
+                    else if (opt.id === ui.earFeedback.chosen && !ui.earFeedback.isRight) cls = 'is-wrong';
+                  }
+                  return `<button type="button" class="tactical-btn axis-ear-opt ${cls}" onclick="window.axisMusic.answerEar('${opt.id}')">${escapeHtml(opt.label)}</button>`;
+                }).join('')}
+              </div>
 
-          ${ui.earFeedback ? `
-            <div class="axis-music-feedback ${ui.earFeedback.isRight ? 'is-ok' : 'is-bad'} stack stack-sm">
-              <div>${ui.earFeedback.isRight ? 'LOCKED IN — ' : 'MISSED — '}<strong>${escapeHtml(ui.earFeedback.item.label)}</strong></div>
-              ${ui.earFeedback.item.tip ? `<div class="text-sm" style="color:var(--text-main); opacity:0.92;">${escapeHtml(ui.earFeedback.item.tip)}</div>` : ''}
-              ${ui.earFeedback.item.realLife ? `<div class="text-sm" style="color:var(--text-muted);">REAL TRACKS: ${escapeHtml(ui.earFeedback.item.realLife)}</div>` : ''}
-              ${!ui.earFeedback.isRight ? `
-                <div class="axis-ab-row" style="margin-top: 4px;">
-                  <button type="button" class="tactical-btn axis-music-pill" style="border-color: var(--hud-optimal); color: var(--hud-optimal);" onclick="window.axisMusic.replayEarItem('${ui.earFeedback.item.id}')">▶ REPLAY CORRECT: ${escapeHtml(ui.earFeedback.item.label.split('(')[0].trim())}</button>
-                  <button type="button" class="tactical-btn axis-music-pill" style="border-color: var(--hud-critical); color: var(--hud-critical);" onclick="window.axisMusic.replayEarItem('${ui.earFeedback.chosen}')">▶ HEAR WHAT I PICKED: ${escapeHtml(ui.earFeedback.chosenLabel.split('(')[0].trim())}</button>
+              ${ui.earFeedback ? `
+                <div class="axis-music-feedback ${ui.earFeedback.isRight ? 'is-ok' : 'is-bad'} stack stack-sm">
+                  <div>${ui.earFeedback.isRight ? 'Correct — ' : 'It was '}<strong>${escapeHtml(ui.earFeedback.item.label)}</strong></div>
+                  ${ui.earFeedback.item.tip ? `<div class="text-sm" style="color:var(--text-main); opacity:0.9;">${escapeHtml(ui.earFeedback.item.tip)}</div>` : ''}
+                  ${ui.earFeedback.item.realLife ? `<div class="text-sm" style="color:var(--text-muted);">Tracks: ${escapeHtml(ui.earFeedback.item.realLife)}</div>` : ''}
+                  ${!ui.earFeedback.isRight ? `
+                    <div class="row flex-wrap" style="gap: 8px; margin-top: 2px;">
+                      <button type="button" class="tactical-btn axis-music-pill" style="border-color: var(--hud-optimal); color: var(--hud-optimal);" onclick="window.axisMusic.replayEarItem('${ui.earFeedback.item.id}')">▶ Hear correct</button>
+                      <button type="button" class="tactical-btn axis-music-pill" style="border-color: var(--hud-critical); color: var(--hud-critical);" onclick="window.axisMusic.replayEarItem('${ui.earFeedback.chosen}')">▶ Hear what I picked</button>
+                    </div>
+                  ` : ''}
+                </div>
+
+                <div class="stack stack-sm">
+                  <button type="button" class="tactical-btn tactical-btn-primary w-full" style="justify-content: center;" onclick="window.axisMusic.nextEar()">Next →</button>
+                  ${mastery.mastered && nextStep ? `
+                    <button type="button" class="tactical-btn w-full" style="justify-content: center; border-color: var(--hud-optimal); color: var(--hud-optimal);" onclick="window.axisMusic.setDojoStep('${nextStep.id}')">
+                      Next Step: ${escapeHtml(nextStep.title)} →
+                    </button>
+                  ` : ''}
                 </div>
               ` : ''}
             </div>
-          ` : ''}
-
-          <div class="axis-ear-grid">
-            ${stepItems.map((opt) => {
-              let cls = '';
-              if (ui.earFeedback) {
-                if (opt.id === ui.earQuestion.item.id) cls = 'is-correct';
-                else if (opt.id === ui.earFeedback.chosen && !ui.earFeedback.isRight) cls = 'is-wrong';
-              }
-              return `<button type="button" class="tactical-btn axis-ear-opt ${cls}" onclick="window.axisMusic.answerEar('${opt.id}')">${escapeHtml(opt.label)}</button>`;
-            }).join('')}
-          </div>
-
-          ${weakSpots.length ? `
-            <div class="axis-music-reallife">
-              <span class="font-mono text-sm text-accent">WEAK SPOTS (3x WEIGHT) //</span>
-              ${weakSpots.map((w) => `${escapeHtml(w.label)} (${w.acc}%)`).join(' • ')}
-            </div>
-          ` : ''}
+          `}
         </div>
 
         <div class="cockpit-card stack stack-md">
@@ -1397,12 +1393,44 @@
     setEarMode(mode) {
       ui.earMode = mode;
       ui.previewSelectId = '';
+      ui.earPlayedOnce = false;
       startNewEarQuestion(false);
+      renderMusicView();
+    },
+    setDojoSubMode(subMode) {
+      ui.dojoSubMode = subMode === 'test' ? 'test' : 'learn';
+      if (ui.dojoSubMode === 'test') {
+        ui.earPlayedOnce = true;
+        startNewEarQuestion(true);
+      }
+      renderMusicView();
+    },
+    stepDojo(delta) {
+      const steps = getDojoSteps(ui.earMode);
+      if (!steps.length) return;
+      const active = getActiveStep(ui.earMode);
+      const idx = active ? steps.findIndex((s) => s.id === active.id) : 0;
+      const nextIdx = Math.max(0, Math.min(steps.length - 1, idx + delta));
+      ui.activeStepByMode[ui.earMode] = steps[nextIdx].id;
+      ui.previewSelectId = '';
+      ui.earPlayedOnce = false;
+      startNewEarQuestion(false);
+      renderMusicView();
+    },
+    cycleParallelRoot() {
+      const cycle = [54, 52, 57, 60, 50, 'random'];
+      const curIdx = cycle.indexOf(ui.parallelRoot);
+      const next = cycle[(curIdx + 1) % cycle.length];
+      ui.parallelRoot = next;
+      if (ui.earQuestion && next !== 'random') {
+        ui.earQuestion.root = next;
+      }
       renderMusicView();
     },
     setDojoStep(stepId) {
       ui.activeStepByMode[ui.earMode] = stepId;
       ui.previewSelectId = '';
+      ui.earPlayedOnce = false;
       startNewEarQuestion(false);
       renderMusicView();
     },
@@ -1433,16 +1461,20 @@
     },
     toggleDegreeKey() {
       ui.degreeMinor = !ui.degreeMinor;
+      ui.earPlayedOnce = true;
       startNewEarQuestion(true);
       renderMusicView();
     },
     playEar() {
+      ui.earPlayedOnce = true;
       playCurrentEarQuestion();
+      renderMusicView();
     },
     playEarCompare() {
       playEarCompareBaseline();
     },
     nextEar() {
+      ui.earPlayedOnce = true;
       startNewEarQuestion(true);
       renderMusicView();
     },

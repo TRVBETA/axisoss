@@ -6764,3 +6764,78 @@ input[type="file"]::file-selector-button:hover {
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 6px;
 }
+
+/* Minimal Learn / Test Ear Dojo controls */
+.axis-segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line-soft);
+}
+
+.axis-seg-btn {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.axis-seg-btn.is-active {
+  background: var(--text-main);
+  color: var(--text-inverse);
+}
+
+.axis-stepper-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.axis-step-nav {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid var(--line-soft);
+  background: var(--surface-soft);
+  color: var(--text-main);
+  font-size: 1.05rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.axis-step-nav:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.axis-dojo-play-btn {
+  justify-content: center;
+  height: 46px;
+  font-size: 0.85rem !important;
+}
+
+.axis-dojo-preview-btn {
+  justify-content: center;
+  padding: 12px 10px !important;
+  font-size: 0.78rem !important;
+}
+
+.axis-audio-dot-label {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
