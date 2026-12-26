@@ -368,6 +368,9 @@ header.hud-bar {
   font-weight: 500;
   letter-spacing: 0.015em;
   cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
   transition:
     background 0.2s cubic-bezier(0.16, 1, 0.3, 1),
     color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
