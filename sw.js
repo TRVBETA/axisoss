@@ -10,7 +10,7 @@
 // install+precache, so each deploy ships atomically fresh files (no
 // index-new/scripts-stale mismatch window). The activate handler below
 // deletes the old cache automatically.
-const AXIS_SW_CACHE = 'revolution-shell-v82';
+const AXIS_SW_CACHE = 'revolution-shell-v83';
 const AXIS_SHELL = [
   '/',
   '/index.html',
@@ -22,7 +22,7 @@ const AXIS_SHELL = [
   '/core.js?v=77',
   '/modals.js',
   '/fitness.js?v=74',
-  '/rituals.js?v=74',
+  '/rituals.js?v=75',
   '/sleep.js',
   '/music-audio.js?v=80',
   '/music-deck.js?v=80',

@@ -355,14 +355,25 @@
             channel: 'Elite Performance Institute',
             videoTitle: 'Ball Rolling For Plantar Fasciitis',
             focus: 'Slow 30s/foot shear heel-to-toe while exhaling on tight spots.'
+          },
+          {
+            name: 'AM Spiral & Arm Whips',
+            vid: 'FhOrCVrUKm4',
+            startSec: 56,
+            channel: 'Oscar Patel (Cut: 0:56 & 6:04)',
+            videoTitle: 'Morning Fascia Flow — Spinal Twists (0:56) & Arm Whips (6:04)',
+            focus: 'Keep ONLY 0:56 (heel-to-spine twists/rebound) & 6:04 (diagonal arm whips) — skip 4:47 facial part (Neck Ladder covers it).',
+            bonusVid: 'FhOrCVrUKm4',
+            bonusStartSec: 364,
+            bonusLabel: 'Arm Whips (6:04) ↗'
           }
         ],
         cues: [
           'Roll (1 min): Barefoot over a tennis ball or frozen bottle (30s/foot) from heel to toes while exhaling.',
-          'Pogos (2 min): Align BOTH feet straight ahead. Micro-bend knees, bounce quietly 3–5 cm off balls of feet.',
-          '2 × 45s silent pogos + crisp boxer skips.'
+          'Pogos (2 min): Align BOTH feet straight ahead. Micro-bend knees, bounce quietly 3–5 cm off balls of feet (2 × 45s).',
+          'Optional AM Flow (+2 min): Loose heel-to-spine twists (0:56) + diagonal arm whips with straight feet (6:04), tongue resting light on palate. Skip the 4:47 facial drill.'
         ],
-        dosage: '3 min daily (1 min roll + 2 min barefoot pogos).',
+        dosage: '3 min daily (or 5 min in the morning with Spiral Twists + Arm Whips).',
         guardrail: 'Stay quiet and light—never stomp flat-footed or let the right toe spin outward.'
       },
       {
@@ -1379,9 +1390,14 @@
 
   // ---- Render ----
   function renderVideoHTML(sub) {
-    const watchUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(sub.vid)}`;
+    const startSec = Number(sub.startSec || 0);
+    const watchUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(sub.vid)}${startSec > 0 ? `&t=${startSec}s` : ''}`;
     const thumbUrl = `https://i.ytimg.com/vi/${encodeURIComponent(sub.vid)}/hqdefault.jpg`;
-    const embedUrl = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(sub.vid)}?rel=0`;
+    const embedUrl = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(sub.vid)}?rel=0${startSec > 0 ? `&start=${startSec}` : ''}`;
+    const bonusStartSec = Number(sub.bonusStartSec || 0);
+    const bonusUrl = sub.bonusVid
+      ? `https://www.youtube.com/watch?v=${encodeURIComponent(sub.bonusVid)}${bonusStartSec > 0 ? `&t=${bonusStartSec}s` : ''}`
+      : '';
     const canEmbed = location.protocol === 'http:' || location.protocol === 'https:';
 
     if (ritualsState.showInlineVideo && canEmbed) {
@@ -1401,6 +1417,7 @@
             <span class="text-muted"> — ${escapeRitualHtml(sub.channel)}</span>
           </div>
           <div class="row" style="gap: 6px;">
+            ${bonusUrl ? `<a href="${bonusUrl}" target="_blank" rel="noopener noreferrer" class="tactical-btn tactical-btn-sm">${escapeRitualHtml(sub.bonusLabel || 'Jump ↗')}</a>` : ''}
             <button type="button" class="tactical-btn tactical-btn-sm" onclick="window.axisRituals.toggleVideo(false)">Thumbnail</button>
             <a href="${watchUrl}" target="_blank" rel="noopener noreferrer" class="tactical-btn tactical-btn-sm tactical-btn-primary">YouTube ↗</a>
           </div>
@@ -1412,14 +1429,14 @@
       <div class="ritual-thumb-wrap" onclick="${canEmbed ? 'window.axisRituals.toggleVideo(true)' : `window.open('${watchUrl}','_blank','noopener')`}">
         <img src="${thumbUrl}" alt="${escapeRitualHtml(sub.videoTitle)}" loading="lazy" />
         <div class="ritual-thumb-overlay">
-          <span class="ritual-play-pill">▶ PLAY DEMO</span>
+          <span class="ritual-play-pill">${startSec > 0 ? `▶ PLAY FROM ${Math.floor(startSec / 60)}:${String(startSec % 60).padStart(2, '0')}` : '▶ PLAY DEMO'}</span>
           <span class="ritual-thumb-caption">${escapeRitualHtml(sub.channel)} — ${escapeRitualHtml(sub.videoTitle)}</span>
         </div>
       </div>
       <div class="row flex-wrap" style="justify-content: space-between; gap: 8px; margin-top: 8px;">
         <span class="text-sm text-muted" style="flex: 1; min-width: 180px;">${escapeRitualHtml(sub.focus)}</span>
         <div class="row" style="gap: 6px;">
-          ${sub.bonusVid ? `<a href="https://www.youtube.com/watch?v=${encodeURIComponent(sub.bonusVid)}" target="_blank" rel="noopener noreferrer" class="tactical-btn tactical-btn-sm">${escapeRitualHtml(sub.bonusLabel || 'Deep Dive ↗')}</a>` : ''}
+          ${bonusUrl ? `<a href="${bonusUrl}" target="_blank" rel="noopener noreferrer" class="tactical-btn tactical-btn-sm">${escapeRitualHtml(sub.bonusLabel || 'Deep Dive ↗')}</a>` : ''}
           <a href="${watchUrl}" target="_blank" rel="noopener noreferrer" class="tactical-btn tactical-btn-sm">YouTube ↗</a>
         </div>
       </div>
