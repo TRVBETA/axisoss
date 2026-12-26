@@ -4169,6 +4169,189 @@ input[type="file"]::file-selector-button:hover {
   max-width: 90%;
 }
 
+/* Hero Dedication Phase Pacer Cockpit */
+.ritual-hero-pacer {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+  min-height: 300px;
+  padding: 20px 22px;
+  border-radius: 16px;
+  background: radial-gradient(circle at 50% 18%, rgba(200, 156, 100, 0.11), rgba(10, 10, 13, 0.94) 70%);
+  border: 1px solid rgba(200, 156, 100, 0.24);
+  transition: border-color 0.22s ease, background 0.22s ease;
+}
+
+.ritual-hero-pacer[data-phase-kind="hold"],
+.ritual-hero-pacer[data-phase-kind="done"] {
+  background: radial-gradient(circle at 50% 18%, rgba(162, 184, 150, 0.14), rgba(10, 10, 13, 0.94) 70%);
+  border-color: rgba(162, 184, 150, 0.36);
+}
+
+.ritual-hero-pacer[data-phase-kind="rest"] {
+  background: radial-gradient(circle at 50% 18%, rgba(148, 163, 184, 0.09), rgba(10, 10, 13, 0.95) 70%);
+  border-color: var(--line-strong);
+}
+
+.ritual-hero-pacer[data-phase-kind="lower"] {
+  background: radial-gradient(circle at 50% 18%, rgba(200, 156, 100, 0.08), rgba(10, 10, 13, 0.95) 70%);
+  border-color: rgba(200, 156, 100, 0.28);
+}
+
+.ritual-pacer-meta {
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  color: var(--hud-violet);
+  font-weight: 600;
+}
+
+.ritual-hero-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 6px 0;
+}
+
+.ritual-hero-phase {
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--hud-violet);
+}
+
+.ritual-hero-pacer[data-phase-kind="hold"] .ritual-hero-phase,
+.ritual-hero-pacer[data-phase-kind="done"] .ritual-hero-phase {
+  color: var(--hud-optimal);
+}
+
+.ritual-hero-pacer[data-phase-kind="rest"] .ritual-hero-phase {
+  color: var(--text-muted);
+}
+
+.ritual-hero-clock {
+  font-size: clamp(3.3rem, 6.2vw, 4.6rem);
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-main);
+}
+
+.ritual-hero-cue {
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: var(--text-main);
+  max-width: 520px;
+}
+
+.ritual-hero-next {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.ritual-hero-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.ritual-hero-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #a77b47, var(--hud-violet));
+  transition: width 0.1s linear;
+}
+
+.ritual-hero-pacer[data-phase-kind="hold"] .ritual-hero-fill,
+.ritual-hero-pacer[data-phase-kind="done"] .ritual-hero-fill {
+  background: var(--hud-optimal);
+}
+
+.ritual-hero-pacer[data-phase-kind="rest"] .ritual-hero-fill {
+  background: rgba(180, 186, 196, 0.55);
+}
+
+.ritual-hero-overall-track {
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  overflow: hidden;
+}
+
+.ritual-hero-overall-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: rgba(200, 156, 100, 0.45);
+  transition: width 0.15s linear;
+}
+
+.ritual-hero-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.ritual-hero-play {
+  min-width: 132px;
+  height: 40px;
+  justify-content: center;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.ritual-spec-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ritual-spec-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-softer);
+  border: 1px solid var(--line-soft);
+}
+
+.ritual-spec-k {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.12em;
+  color: var(--text-muted);
+}
+
+.ritual-spec-v {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+@media (max-width: 640px) {
+  .ritual-hero-pacer {
+    min-height: 260px;
+    padding: 16px;
+  }
+
+  .ritual-spec-strip {
+    grid-template-columns: 1fr;
+  }
+}
+
 .ritual-meta-box {
   padding: 12px;
   border-radius: 10px;

@@ -121,11 +121,13 @@
     faceGuideOpen: false,
     neckGuideOpen: false,
     neckCopyNotice: '',
-    // Body Work block timer
+    // Body Work Hero Phase Pacer
     timerRunning: false,
-    timerRem: 180,
+    pacerStepIdx: 0,
+    pacerStepRem: 0,
+    pacerCompleted: false,
+    pacerLastCountdownSec: -1,
     timerInterval: null,
-    breathTick: 0,
     // Neck Tempo Pacer + Rest timer
     neckPacerRunning: false,
     neckPacerMode: 'tempo', // 'tempo' | 'rest'
@@ -257,6 +259,75 @@
     }
   ];
 
+  // ---- Deterministic Phase Script Builders (exact stretch / contraction / hold / rest) ----
+  function makeTempoSteps({ sets, reps, sides = null, phases, restSec = 30, prepSec = 5, switchSec = 12 }) {
+    const out = [{ phase: 'GET READY', kind: 'prep', sec: prepSec, meta: 'SETUP', cue: 'Lock your stance, soft jaw, nasal breath.' }];
+    const sideList = Array.isArray(sides) && sides.length ? sides : [null];
+    for (let s = 1; s <= sets; s++) {
+      for (let si = 0; si < sideList.length; si++) {
+        const side = sideList[si];
+        for (let r = 1; r <= reps; r++) {
+          const meta = side ? `SET ${s}/${sets} • ${side} • REP ${r}/${reps}` : `SET ${s}/${sets} • REP ${r}/${reps}`;
+          for (const p of phases) {
+            out.push({ phase: p.phase, kind: p.kind, sec: p.sec, meta, cue: p.cue });
+          }
+        }
+        if (si < sideList.length - 1 && switchSec > 0) {
+          out.push({ phase: 'SWITCH SIDES', kind: 'rest', sec: switchSec, meta: `SET ${s}/${sets} • TRANSITION`, cue: `Switch to ${sideList[si + 1]} cleanly.` });
+        }
+      }
+      if (s < sets && restSec > 0) {
+        out.push({ phase: 'REST', kind: 'rest', sec: restSec, meta: `AFTER SET ${s}/${sets}`, cue: 'Shake loose, breathe strictly through your nose.' });
+      }
+    }
+    return out;
+  }
+
+  function makeHoldSteps({ sets, holdSec, restSec, holdLabel, holdCue, prepSec = 5, sideSequence = null, rampSec = 0 }) {
+    const out = [{ phase: 'GET READY', kind: 'prep', sec: prepSec, meta: 'SETUP', cue: 'Set posture before tension starts.' }];
+    if (Array.isArray(sideSequence) && sideSequence.length) {
+      for (let s = 1; s <= sets; s++) {
+        sideSequence.forEach((side, idx) => {
+          out.push({ phase: `${holdLabel} — ${side.label}`, kind: 'work', sec: holdSec, meta: `SET ${s}/${sets} • ${side.label}`, cue: side.cue || holdCue });
+          if (idx < sideSequence.length - 1) {
+            out.push({ phase: 'SWITCH SIDES', kind: 'rest', sec: 10, meta: `SET ${s}/${sets}`, cue: `Switch to ${sideSequence[idx + 1].label}.` });
+          }
+        });
+        if (s < sets && restSec > 0) {
+          out.push({ phase: 'REST', kind: 'rest', sec: restSec, meta: `AFTER SET ${s}/${sets}`, cue: 'Recover nasal breathing.' });
+        }
+      }
+      return out;
+    }
+    for (let s = 1; s <= sets; s++) {
+      if (rampSec > 0) {
+        out.push({ phase: 'RAMP TENSION', kind: 'prep', sec: rampSec, meta: `SET ${s}/${sets}`, cue: 'Take slack out smoothly before max effort.' });
+      }
+      out.push({ phase: holdLabel, kind: 'hold', sec: holdSec, meta: `SET ${s}/${sets}`, cue: holdCue });
+      if (s < sets && restSec > 0) {
+        out.push({ phase: 'REST', kind: 'rest', sec: restSec, meta: `AFTER SET ${s}/${sets}`, cue: 'Full recovery so the next hold stays crisp.' });
+      }
+    }
+    return out;
+  }
+
+  function makeRightHipIrSteps() {
+    const out = [
+      { phase: 'SETUP 90/90 (RIGHT BACK)', kind: 'prep', sec: 6, meta: 'RIGHT HIP • ACTIVE IR', cue: 'Right leg in back (90°). Lean torso slightly left so there is ZERO front-hip pinch.' },
+      { phase: 'PAILs: PUSH ANKLE DOWN', kind: 'work', sec: 10, meta: 'RIGHT HIP • ISOMETRIC PREP', cue: 'Drive right back ankle gently DOWN into floor at 60–80% effort to wake up IR tissue.' }
+    ];
+    for (let r = 1; r <= 6; r++) {
+      out.push({ phase: 'RAILs: LIFT RIGHT HEEL', kind: 'hold', sec: 5, meta: `RIGHT HIP • REP ${r}/6`, cue: 'Pin right knee hard DOWN — lift right ankle/foot off the floor using your hip internal rotators!' });
+      if (r < 6) out.push({ phase: 'RELAX & RESET', kind: 'rest', sec: 3, meta: `RIGHT HIP • REP ${r}/6`, cue: 'Set ankle down softly — keep knee glued.' });
+    }
+    out.push({ phase: 'SWITCH TO LEFT BACK', kind: 'rest', sec: 12, meta: 'SYMMETRY CHECK', cue: 'Put left leg in back for 3 clean maintenance lift-offs.' });
+    for (let r = 1; r <= 3; r++) {
+      out.push({ phase: 'RAILs: LIFT LEFT HEEL', kind: 'hold', sec: 5, meta: `LEFT HIP • REP ${r}/3`, cue: 'Pin left knee down, lift left ankle smoothly — soft jaw.' });
+      if (r < 3) out.push({ phase: 'RELAX & RESET', kind: 'rest', sec: 3, meta: `LEFT HIP • REP ${r}/3`, cue: 'Breathe through your nose.' });
+    }
+    return out;
+  }
+
   function getBodyBlocks() {
     const isDayA = ritualsState.data.dayMode !== 'B';
     const armorBlock = isDayA ? {
@@ -265,7 +336,6 @@
       daily: true,
       gymCore: false,
       timeLabel: '3 min',
-      seconds: 180,
       prop: 'Floor or 2 Book Stacks',
       title: 'Day A Armor: Floor L-Sit Holds',
       corrects: 'Anterior core sag (APT) & shoulder elevation',
@@ -275,57 +345,78 @@
           name: 'Floor L-Sit Holds',
           vid: 'cu0fHp8HCDo',
           channel: 'FitnessFAQs',
-          videoTitle: 'Best Exercises To Increase L-SIT HOLD',
-          focus: 'Elbows locked, push shoulders hard down away from ears; tuck → 1-leg → full.'
-        },
-        {
-          name: '4-Way Neck Form Ref',
-          vid: 'KFV01Ieas4g',
-          channel: 'LPS Athletic',
-          videoTitle: 'How to 4 Way Manual Neck',
-          focus: 'Track your 3×/wk 6-level gravity Neck Ladder in the dedicated section right below.'
+          prescription: '4 sets × 12s holds',
+          tempoLabel: '12s MAX DEPRESSION',
+          restLabel: '30s rest',
+          focus: 'Elbows locked, push shoulders hard DOWN away from ears; tuck → 1-leg → full.',
+          steps: makeHoldSteps({
+            sets: 4,
+            holdSec: 12,
+            restSec: 30,
+            holdLabel: 'L-SIT HOLD',
+            holdCue: 'Elbows LOCKED, drive hands through floor, shoulders pressed DOWN, jaw soft.'
+          })
         }
       ],
       cues: [
-        'Floor L-Sit: Hands beside hips on floor or two equal book stacks, elbows LOCKED, push shoulders hard DOWN away from ears.',
-        'Progress foot-assisted tuck → full knee tuck → 1-leg → 90° straight-leg L-sit; accumulate 45–60s total.',
-        'Run the dedicated 6-Level Neck Training Ladder below 3×/wk on non-consecutive days.'
+        'Hands beside hips on floor or two equal book stacks, elbows LOCKED, push shoulders hard DOWN away from ears.',
+        'Stop every hold while form is crisp (4×12s = 48s quality tension) — never slump into shrugged traps.',
+        'Progress: foot-assisted tuck → full knee tuck → 1-leg → 90° straight-leg.'
       ],
-      dosage: '3 min (accumulate 45–60s crisp L-sit holds). Off-gym days priority.',
-      guardrail: 'Never let shoulders shrug toward ears or clench teeth while holding compression.'
+      guardrail: 'Never shrug shoulders toward ears or clench teeth while holding compression.'
     } : {
       id: 'armor_b',
       num: '04',
       daily: true,
       gymCore: false,
       timeLabel: '5 min',
-      seconds: 300,
       prop: 'Bath Towel + Heavy Backpack',
       title: 'Day B Armor: Towel Max Isos + Suitcase March',
       corrects: 'Lateral pelvic shift & asymmetric right-hip loading',
       builds: 'Max neural tendon strength, traps, grip & anti-tilt obliques',
       subMoves: [
         {
-          name: 'Towel Max Isometrics',
+          name: 'Towel Max Iso Pull',
           vid: 'TEH7zoPIJRA',
           channel: 'Mike Dewar | J2FIT',
-          videoTitle: 'Isometric Towel Deadlift - NO WEIGHTS NEEDED',
-          focus: 'Stand on folded towel, feet straight ahead, ramp smoothly to 6s max pull.'
+          prescription: '3 sets × 6s max pull',
+          tempoLabel: '1s RAMP → 5s 100% PULL',
+          restLabel: '45s rest',
+          focus: 'Feet dead straight on folded towel, ribs tucked, pull maximally for 5s without lumbar hyper-arch.',
+          steps: makeHoldSteps({
+            sets: 3,
+            rampSec: 2,
+            holdSec: 5,
+            restSec: 45,
+            holdLabel: 'MAX ISOMETRIC PULL',
+            holdCue: 'Feet STRAIGHT AHEAD, ribs down, drive feet into floor & pull 100% smoothly!'
+          })
         },
         {
           name: 'Backpack Suitcase March',
           vid: 'FWLIxyvYgTM',
           channel: 'Mission MVMT',
-          videoTitle: 'Suitcase Marching',
-          focus: 'Heavy book backpack in ONE hand; march slowly in place with zero torso lean.'
+          prescription: '2 sets × 45s / hand',
+          tempoLabel: 'SLOW ANTI-LEAN MARCH',
+          restLabel: '30s rest',
+          focus: 'Heavy book backpack (10–18 kg) in ONE hand; stand tall with zero sideways lean.',
+          steps: makeHoldSteps({
+            sets: 2,
+            holdSec: 45,
+            restSec: 30,
+            holdLabel: 'SUITCASE MARCH',
+            sideSequence: [
+              { label: 'RIGHT HAND', cue: 'Stand tall — fire LEFT obliques so torso stays vertical; land right foot straight.' },
+              { label: 'LEFT HAND', cue: 'Stand tall — fire RIGHT obliques; slow controlled knee drive.' }
+            ]
+          })
         }
       ],
       cues: [
-        'Towel Iso (2.5m): Stand on folded bath towel, FEET STRAIGHT AHEAD & ribs tucked. Ramp to 100% pull × 6s × 3 sets.',
-        'Suitcase March (2.5m): Heavy backpack (10–18 kg books) in ONE hand. Stand tall (zero leaning!) and march slowly 45s/hand × 2.',
-        'Watch that right foot—land straight ahead without spinning outward.'
+        'Towel Iso: Stand on folded towel, FEET STRAIGHT AHEAD & ribs tucked. Ramp 2s → 5s maximal pull × 3 sets.',
+        'Suitcase March: Heavy backpack in ONE hand, zero leaning, march slowly 45s/hand × 2.',
+        'Watch that right foot — land straight ahead without spinning outward.'
       ],
-      dosage: '5 min total (3 × 6s max pulls + 2 × 45s/hand march). Off-gym days priority.',
       guardrail: 'Do not hyper-arch lower back into APT on max pulls or lean sideways during the march.'
     };
 
@@ -335,118 +426,209 @@
         num: '01',
         daily: true,
         gymCore: true,
-        timeLabel: '3 min',
-        seconds: 180,
+        timeLabel: '3–5 min',
         prop: 'Tennis Ball + Barefoot Floor',
-        title: 'Plantar Fascia Roll + Barefoot Pogo Hops',
+        title: 'Foot Fascia Shear + Barefoot Pogo Hops',
         corrects: 'Stiff plantar/posterior fascia & clunky out-toed running',
         builds: 'Achilles elastic spring, calf durability & light footwork',
         subMoves: [
           {
+            name: 'Plantar Fascia Shear',
+            vid: 'P3oBz2S511Y',
+            channel: 'Elite Performance Institute',
+            prescription: '45s / foot (1 set)',
+            tempoLabel: 'SLOW SHEAR + 5s EXHALE',
+            restLabel: '10s switch',
+            focus: 'Slow heel-to-toe pressure — pause & exhale 5s on tight spots instead of frantic rolling.',
+            steps: makeHoldSteps({
+              sets: 1,
+              holdSec: 45,
+              restSec: 0,
+              holdLabel: 'PLANTAR SHEAR',
+              sideSequence: [
+                { label: 'RIGHT FOOT', cue: 'Slow shear heel to big-toe mound — exhale 5s into tender knots.' },
+                { label: 'LEFT FOOT', cue: 'Slow shear heel to big-toe mound — let the arch melt over the ball.' }
+              ]
+            })
+          },
+          {
             name: 'Barefoot Pogo Hops',
             vid: '7SIfCcfP4g0',
             channel: 'The Irish Physio TV',
-            videoTitle: 'Pogo hops | plyometric exercise for runners',
-            focus: 'Straight parallel feet, soft knees, silent bouncy hops off balls of feet.'
-          },
-          {
-            name: 'Plantar Ball Roll',
-            vid: 'P3oBz2S511Y',
-            channel: 'Elite Performance Institute',
-            videoTitle: 'Ball Rolling For Plantar Fasciitis',
-            focus: 'Slow 30s/foot shear heel-to-toe while exhaling on tight spots.'
+            prescription: '2 sets × 30s hops',
+            tempoLabel: 'CRISP SILENT CONTACTS',
+            restLabel: '30s rest',
+            focus: 'Both feet DEAD STRAIGHT & parallel, micro-bent knees, silent elastic 3–5 cm bounces.',
+            steps: makeHoldSteps({
+              sets: 2,
+              holdSec: 30,
+              restSec: 30,
+              holdLabel: 'SILENT POGO HOPS',
+              holdCue: 'Feet straight ahead, bounce quietly off balls of feet — quick elastic ground contact!'
+            })
           },
           {
             name: 'AM Spiral & Arm Whips',
             vid: 'FhOrCVrUKm4',
             startSec: 56,
-            channel: 'Oscar Patel (Cut: 0:56 & 6:04)',
-            videoTitle: 'Morning Fascia Flow — Spinal Twists (0:56) & Arm Whips (6:04)',
-            focus: 'Keep ONLY 0:56 (heel-to-spine twists/rebound) & 6:04 (diagonal arm whips) — skip 4:47 facial part (Neck Ladder covers it).',
             bonusVid: 'FhOrCVrUKm4',
             bonusStartSec: 364,
-            bonusLabel: 'Arm Whips (6:04) ↗'
+            bonusLabel: 'Arm Whips (6:04) ↗',
+            channel: 'Oscar Patel (0:56 & 6:04)',
+            prescription: '2 × 60s optional AM',
+            tempoLabel: 'LOOSE ELASTIC FLOW',
+            restLabel: '10s transition',
+            focus: 'Keep ONLY 0:56 (heel-to-spine twists) & 6:04 (diagonal arm whips) — skip 4:47 facial drill.',
+            steps: makeHoldSteps({
+              sets: 1,
+              holdSec: 60,
+              restSec: 0,
+              holdLabel: 'AM FASCIA FLOW',
+              sideSequence: [
+                { label: 'SPINAL TWISTS (0:56)', cue: 'Loose heel-to-spine twists & light rebound — tongue resting light on palate.' },
+                { label: 'ARM WHIPS (6:04)', cue: 'Diagonal arm whips with straight planted feet — relaxed shoulders & soft jaw.' }
+              ]
+            })
           }
         ],
         cues: [
-          'Roll (1 min): Barefoot over a tennis ball or frozen bottle (30s/foot) from heel to toes while exhaling.',
-          'Pogos (2 min): Align BOTH feet straight ahead. Micro-bend knees, bounce quietly 3–5 cm off balls of feet (2 × 45s).',
-          'Optional AM Flow (+2 min): Loose heel-to-spine twists (0:56) + diagonal arm whips with straight feet (6:04), tongue resting light on palate. Skip the 4:47 facial drill.'
+          'Plantar Shear (1.5m): Slow 45s/foot heel-to-toe with long exhales to hydrate fascia.',
+          'Pogos (1.5m): 2 × 30s quiet elastic hops (30s rest) — longer sets turn sloppy and lose tendon spring.',
+          'Optional AM Flow (+2m): Heel-to-spine twists (0:56) + diagonal arm whips (6:04) with straight feet.'
         ],
-        dosage: '3 min daily (or 5 min in the morning with Spiral Twists + Arm Whips).',
-        guardrail: 'Stay quiet and light—never stomp flat-footed or let the right toe spin outward.'
+        guardrail: 'Stay quiet and springy — never stomp flat-footed or let the right toe spin outward.'
       },
       {
         id: 'hip_atg',
         num: '02',
         daily: true,
         gymCore: true,
-        timeLabel: '4 min',
-        seconds: 240,
-        prop: 'Floor + Book (Optional Backpack)',
-        title: '90/90 Right-Hip IR + Pelvic-Tucked ATG Split Squat',
-        corrects: 'Stuck right-hip external rotation (duck foot) & tight APT hip flexors',
-        builds: 'Single-leg quad/glute power, bulletproof knees & hip symmetry',
+        timeLabel: '4.5 min',
+        prop: 'Floor (Optional Backpack)',
+        title: 'Right-Hip IR Strength + Pelvic-Tucked ATG',
+        corrects: 'Weak/stuck right-hip IR (duck foot) & tight APT hip flexors',
+        builds: 'Active hip internal rotation strength, knee armor & hip symmetry',
         subMoves: [
           {
-            name: '90/90 Right-Hip IR',
+            name: '90/90 IR Lift-Offs (Strength)',
             vid: 'QACgiz_vMyM',
-            channel: 'B4 Fitness',
-            videoTitle: 'How to Execute the 90/90 for Hip Internal Rotation',
-            focus: 'Keep back knee down and lift back heel — extra reps on RIGHT hip.',
             bonusVid: '31FPKiJVO7k',
-            bonusLabel: 'Conor Harris Deep Dive ↗'
+            bonusLabel: 'Conor Harris ↗',
+            channel: 'B4 Fitness',
+            prescription: '6×5s Right · 3×5s Left',
+            tempoLabel: '10s PAILs → 5s LIFT / 3s REST',
+            restLabel: '3s between reps',
+            focus: 'NOT a passive stretch — actively lift your right back ankle off the floor to STRENGTHEN hip internal rotators!',
+            steps: makeRightHipIrSteps()
           },
           {
-            name: 'ATG Split Squat',
+            name: 'Standing Closed-Chain IR',
+            vid: '31FPKiJVO7k',
+            channel: 'Conor Harris',
+            prescription: '6 reps × 5s (Right)',
+            tempoLabel: '5s LOADED IR / 3s REST',
+            restLabel: '3s between reps',
+            focus: 'Right foot planted DEAD STRAIGHT (big toe + inner heel glued). Rotate pelvis slightly right over fixed foot.',
+            steps: makeTempoSteps({
+              sets: 1,
+              reps: 6,
+              sides: ['RIGHT LEG'],
+              prepSec: 5,
+              restSec: 0,
+              phases: [
+                { phase: 'LOAD RIGHT IR (HOLD)', kind: 'hold', sec: 5, cue: 'Keep right big toe & inner heel glued straight — turn belt buckle slightly right, feel outer-front right glute work!' },
+                { phase: 'RESET', kind: 'rest', sec: 3, cue: 'Return pelvis neutral without letting foot spin out.' }
+              ]
+            })
+          },
+          {
+            name: 'ATG Split Squat (3-1-1)',
             vid: '9I06taRrGyI',
             channel: 'Ruben Parada',
-            videoTitle: 'Knees Over Toes Split Squat Tutorial',
-            focus: 'Front foot straight ahead, slight tailbone tuck, hamstring covers calf.'
+            prescription: '2 sets × 6 reps / leg',
+            tempoLabel: '3s LOWER · 1s PAUSE · 1s UP',
+            restLabel: '45s rest',
+            focus: 'Front foot straight ahead, slight tailbone tuck (squeeze back glute), 3s deep eccentric stretch.',
+            steps: makeTempoSteps({
+              sets: 2,
+              reps: 6,
+              sides: ['RIGHT LEAD', 'LEFT LEAD'],
+              prepSec: 5,
+              switchSec: 12,
+              restSec: 45,
+              phases: [
+                { phase: 'LOWER SLOW (3s)', kind: 'lower', sec: 3, cue: 'Tuck tailbone first — drive knee straight over middle toes.' },
+                { phase: 'BOTTOM PAUSE (1s)', kind: 'hold', sec: 1, cue: 'Hamstring covers calf — keep ribs down, zero low-back arch.' },
+                { phase: 'DRIVE UP (1s)', kind: 'work', sec: 1, cue: 'Push straight through whole front foot.' }
+              ]
+            })
           }
         ],
         cues: [
-          '90/90 Hip IR (2m): Seated 90/90 on floor. Press back knee down & lift back heel (6 Left, 10 RIGHT!) + 8 windshield wipers.',
-          'ATG Split Squat (2m): Front foot straight ahead. Gently tuck tailbone (squeeze back glute) BEFORE driving front knee past toes.',
-          'Skip weighted split squats on Monday (Leg Day); wear a book backpack on off-gym days.'
+          '90/90 IR Lift-Offs: Strengthens (not just stretches!) your right internal rotators — 10s push down, then 6×5s crisp heel lift-offs on Right (3 on Left).',
+          'Closed-Chain IR: Teaches your right hip to hold internal rotation under bodyweight like walking/running.',
+          'ATG Split Squat: 2×6/leg @ 3-1-1 tempo. Skip weighted backpack on Monday (Leg Day).'
         ],
-        dosage: '4 min daily (2 min 90/90 IR + 2 × 8 slow ATG split squats/leg).',
-        guardrail: 'Never force through front-hip pinching (lean torso away slightly) and don’t arch low back.'
+        guardrail: 'Zero front-hip pinching — lean torso slightly away on 90/90 and never arch low back on split squats.'
       },
       {
         id: 'serratus_push',
         num: '03',
         daily: true,
         gymCore: true,
-        timeLabel: '4 min',
-        seconds: 240,
+        timeLabel: '2–4.5 min',
         prop: 'Wall + Floor',
-        title: 'Serratus Wall Slides → Pseudo-Planche Push-Up Plus',
+        title: 'Serratus Wall Slides → Push-Up Plus',
         corrects: 'Medial scapular winging, unstable scapula & APT core sag',
-        builds: 'Dense chest, front delts, straight-arm shoulder armor & hollow core',
+        builds: 'Serratus anterior control, shoulder armor & hollow core',
         subMoves: [
           {
             name: 'Serratus Wall Slides',
             vid: 'rel5a-IqhhE',
             channel: 'Squat University',
-            videoTitle: 'Fix Scapular Winging FAST (3 Simple Steps!)',
-            focus: 'Forearms pressed into wall, ribs locked down, slide up without shrugging traps.'
+            prescription: '2 sets × 8 reps',
+            tempoLabel: '2s UP · 2s PRESS · 2s DOWN',
+            restLabel: '30s rest',
+            focus: 'Forearms pressed into wall, RIBS TUCKED DOWN, hold 2s peak protraction at top without shrugging.',
+            steps: makeTempoSteps({
+              sets: 2,
+              reps: 8,
+              prepSec: 5,
+              restSec: 30,
+              phases: [
+                { phase: 'SLIDE UP (2s)', kind: 'work', sec: 2, cue: 'Press forearms into wall, wrap shoulder blades forward & up.' },
+                { phase: 'PRESS & HOLD (2s)', kind: 'hold', sec: 2, cue: 'Ribs LOCKED DOWN — push into wall, zero upper-trap shrug.' },
+                { phase: 'LOWER SLOW (2s)', kind: 'lower', sec: 2, cue: 'Keep wall tension all the way down.' }
+              ]
+            })
           },
           {
-            name: 'Pseudo-Planche Push-Up',
+            name: 'Pseudo-Planche Push-Up Plus',
             vid: 'TZ63httkob4',
             channel: 'FitnessFAQs',
-            videoTitle: 'How To Planche Push-Up (BEST PROGRESSIONS)',
-            focus: 'Hollow body, lean shoulders past hands, 1s serratus protraction push at top.'
+            prescription: '2 sets × 8 reps (Off-Gym)',
+            tempoLabel: '3s DOWN · 1s PAUSE · 2s PLUS',
+            restLabel: '60s rest',
+            focus: 'Fingers out 45°, hollow body, lean past wrists, hold a 2s maximal serratus push-away at top.',
+            steps: makeTempoSteps({
+              sets: 2,
+              reps: 8,
+              prepSec: 6,
+              restSec: 60,
+              phases: [
+                { phase: 'LOWER SLOW (3s)', kind: 'lower', sec: 3, cue: 'Hollow body — keep shoulders leaned forward over hands.' },
+                { phase: 'BOTTOM PAUSE (1s)', kind: 'work', sec: 1, cue: 'Stay tight — zero lumbar sag.' },
+                { phase: 'PUSH + PROTRACT (2s)', kind: 'hold', sec: 2, cue: 'Lock elbows & push floor away hard to wrap scapulae flat!' }
+              ]
+            })
           }
         ],
         cues: [
-          'Wall Slides (1.5m): Forearms on wall, RIBS TUCKED DOWN. Press into wall to wrap shoulder blades forward × 10 slow reps.',
-          'Pseudo-Planche Push-Up Plus (2.5m, Off-Gym Days): Fingers out 45°, hollow body, lean shoulders past wrists, push floor away 1s at top.',
-          'On Sun/Mon/Tue (Gym Days): do Wall Slides only so you stay fresh for gym presses.'
+          'Wall Slides (Gym & Off Days): 2×8 @ 2-2-2 tempo. Feel the muscle under your armpits (serratus) burn.',
+          'Push-Up Plus (Off-Gym Days): 2×8 @ 3-1-2 with a strict 2s push-away lock at the top of every rep.',
+          'On Sun/Mon/Tue (Gym Days): run Wall Slides only so your pressing stays 100% fresh.'
         ],
-        dosage: '1.5 min on Gym Days • 4 min on Off-Gym Days.',
-        guardrail: 'Keep ribs locked down—if low back sags or shoulder blades pinch together, reduce forward lean.'
+        guardrail: 'Keep ribs locked down — if low back sags or shoulder blades pinch together, reduce forward lean.'
       },
       armorBlock,
       {
@@ -454,35 +636,60 @@
         num: '05',
         daily: true,
         gymCore: true,
-        timeLabel: '3 min',
-        seconds: 180,
+        timeLabel: '2.5 min',
         prop: 'Bed Edge or Wall',
-        title: '90-90 Heel-Dig APT & Rib-Drop Reset (4-8-2)',
+        title: '90-90 Heel-Dig APT & Rib-Drop (4-8-3)',
         corrects: 'Anterior Pelvic Tilt, flared ribs, cortisol spike & jaw clenching',
-        builds: 'Diaphragm control, CO₂ tolerance & post-gym mental clarity',
+        builds: 'Diaphragm control, oblique rib-lock & post-gym mental clarity',
         subMoves: [
           {
-            name: 'PRI 90/90 Hip Lift',
+            name: 'PRI 90/90 Breathing (4-8-3)',
             vid: '3x2uhhcu-LA',
             channel: 'Neal Hallinan',
-            videoTitle: 'Postural Restoration 90/90 With Hip Shift',
-            focus: 'Heels dig gently to fire hamstrings, 2cm tailbone scoop, 8s full exhale to drop ribs.'
+            prescription: '8 breaths (~2 min)',
+            tempoLabel: '4s IN · 8s EXHALE · 3s PAUSE',
+            restLabel: 'Continuous flow',
+            focus: 'Heels pull gently down to turn hamstrings on & scoop tailbone 2 cm; drop lower ribs fully on every 8s exhale.',
+            steps: makeTempoSteps({
+              sets: 1,
+              reps: 8,
+              prepSec: 5,
+              restSec: 0,
+              phases: [
+                { phase: 'NASAL INHALE (4s)', kind: 'work', sec: 4, cue: 'Soft quiet breath into your upper back — zero neck or shoulder lifting.' },
+                { phase: 'EXHALE — DROP RIBS (8s)', kind: 'lower', sec: 8, cue: 'Full slow sigh until lower ribs drop & side abs lock in; mild hamstring pull.' },
+                { phase: 'EMPTY PAUSE (3s)', kind: 'hold', sec: 3, cue: 'Hold rib position calmly — lips closed, teeth apart, tongue soft on palate.' }
+              ]
+            })
           },
           {
             name: 'Spiral Open-Book',
             vid: 'peeW19ofFUg',
             channel: 'Elite Performance Institute',
-            videoTitle: 'Thoracic Rotation Open Book',
-            focus: 'Top knee pinned down; glide thoracic spine open on exhale to unwind spiral fascia & jaw.'
+            prescription: '5 breaths / side',
+            tempoLabel: '4s IN · 6s OPEN EXHALE',
+            restLabel: '10s switch',
+            focus: 'Top knee pinned down; glide thoracic spine open on every 6s exhale to unwind spiral fascia & jaw.',
+            steps: makeTempoSteps({
+              sets: 1,
+              reps: 5,
+              sides: ['OPEN RIGHT', 'OPEN LEFT'],
+              prepSec: 5,
+              switchSec: 10,
+              restSec: 0,
+              phases: [
+                { phase: 'INHALE AT CENTER (4s)', kind: 'work', sec: 4, cue: 'Pin top knee firmly to floor/pillow.' },
+                { phase: 'EXHALE — ROTATE OPEN (6s)', kind: 'lower', sec: 6, cue: 'Follow top hand with eyes — let upper back melt toward floor, soft jaw.' }
+              ]
+            })
           }
         ],
         cues: [
-          'Heels on bed edge/wall (knees & hips 90°). Gently pull heels down to turn hamstrings on & scoop tailbone 2 cm (don’t clench glutes).',
-          'Exhale 8s fully until lower ribs drop & side abs engage → pause 2s → soft 4s nasal inhale into upper back.',
+          'Heels on bed edge/wall (knees & hips 90°). Gently pull heels down to fire hamstrings & scoop tailbone 2 cm (don’t squeeze glutes).',
+          'Exhale 8s fully until lower ribs drop → pause 3s empty → soft 4s nasal inhale into upper back.',
           'Lips closed, teeth slightly apart, tongue light on palate.'
         ],
-        dosage: '3–4 min daily (8–10 slow 4-8-2 breaths — ideal post-gym or before sleep).',
-        guardrail: 'Keep throat, neck, and jaw 100% soft—zero shoulder shrugging on inhale.'
+        guardrail: 'Keep throat, neck, and jaw 100% soft — zero shoulder shrugging on inhale.'
       },
       {
         id: 'shadow_engine',
@@ -490,27 +697,35 @@
         daily: false,
         gymCore: false,
         timeLabel: '11 min (2×/Wk)',
-        seconds: 180,
         prop: '2×2m Floor Space',
         title: '2×/Wk Engine: Switch-Stance Shadowboxing',
         corrects: 'Spiral fascial stiffness, one-sided hip twist & running air-hunger',
         builds: 'VO₂ max engine, rapid agility, fighting reflexes & work capacity',
         subMoves: [
           {
-            name: 'Shadowboxing 3×3m',
+            name: '3×3m Switch-Stance Rounds',
             vid: 'J4j3AOVWuHE',
             channel: 'Tony Jeffries',
-            videoTitle: 'Quick Shadow Boxing Tutorial by Olympian',
-            focus: 'Light bouncy feet, chin tucked, loose shoulders, switch stances every round.'
+            prescription: '3 rounds × 3:00',
+            tempoLabel: '3:00 WORK / 1:00 NASAL REST',
+            restLabel: '60s nasal rest',
+            focus: 'R1 Orthodox · R2 Southpaw · R3 Switch freely — light balls-of-feet bounce, loose shoulders.',
+            steps: [
+              { phase: 'GET READY', kind: 'prep', sec: 5, meta: 'ROUND 1 / 3', cue: 'Hands up, chin tucked, loose shoulders, light on balls of feet.' },
+              { phase: 'ROUND 1 — ORTHODOX', kind: 'work', sec: 180, meta: 'ROUND 1 / 3 • 3:00', cue: 'Jab-cross-hook, head slips & pivots — keep feet light and jaw relaxed.' },
+              { phase: 'NASAL REST', kind: 'rest', sec: 60, meta: 'AFTER ROUND 1', cue: 'Hands off knees — slow nasal inhales, long exhales to drop heart rate fast.' },
+              { phase: 'ROUND 2 — SOUTHPAW', kind: 'work', sec: 180, meta: 'ROUND 2 / 3 • 3:00', cue: 'Switch stance to Southpaw — trains symmetrical hip & spiral fascia rotation!' },
+              { phase: 'NASAL REST', kind: 'rest', sec: 60, meta: 'AFTER ROUND 2', cue: 'Strict nasal recovery breathing — prepare for final round.' },
+              { phase: 'ROUND 3 — SWITCH FLOW', kind: 'work', sec: 180, meta: 'ROUND 3 / 3 • 3:00', cue: 'Switch stances freely, fast crisp combinations + footwork pivots to the bell!' }
+            ]
           }
         ],
         cues: [
-          'Run twice a week on off-gym days (Wed–Sat) — or swap for 15–20m nasal incline walk at gym.',
-          'Bounce light on balls of feet, chin tucked, jaw loose; flow jab-cross-hook + head slips + pivots.',
-          'Switch stances (orthodox ↔ southpaw) each round for symmetrical hip rotation; strict nasal breathing in 1m rests.'
+          'Run twice a week on off-gym days (Wed–Sat) + add 1×/wk 20–30 min easy Zone 2 walk/jog for deep aerobic base.',
+          'Bounce light on balls of feet, chin tucked, jaw loose; flow combos + slips + pivots.',
+          'Strict nasal breathing during every 60s rest to train fast heart-rate recovery.'
         ],
-        dosage: '2×/week • 3 rounds × 3 min work + 1 min strict nasal rest.',
-        guardrail: 'Stay loose—hunched tense shoulders drain stamina fast and tighten neck/jaw.'
+        guardrail: 'Stay loose — hunched tense shoulders drain stamina fast and tighten neck/jaw.'
       }
     ];
   }
@@ -999,34 +1214,92 @@
     }
   }
 
+  function getActiveSubMove() {
+    const blocks = getBodyBlocks();
+    const block = blocks[ritualsState.activeBlockIdx] || blocks[0];
+    const sub = block.subMoves[ritualsState.activeSubIdx] || block.subMoves[0];
+    return { block, sub, steps: Array.isArray(sub?.steps) && sub.steps.length ? sub.steps : [{ phase: 'WORK', kind: 'work', sec: 60, meta: 'SET 1/1', cue: sub?.focus || '' }] };
+  }
+
+  function chimeForPhaseKind(kind) {
+    if (kind === 'work') playChime(740, 0.11);
+    else if (kind === 'hold') playChime(620, 0.11);
+    else if (kind === 'lower') playChime(440, 0.11);
+    else if (kind === 'rest') playChime(360, 0.1);
+    else playChime(520, 0.08);
+  }
+
+  function initPacerForActiveMove() {
+    const { steps } = getActiveSubMove();
+    ritualsState.pacerStepIdx = 0;
+    ritualsState.pacerStepRem = steps[0]?.sec || 30;
+    ritualsState.pacerCompleted = false;
+    ritualsState.pacerLastCountdownSec = -1;
+  }
+
+  function computePacerSnapshot() {
+    const { steps } = getActiveSubMove();
+    const totalSec = steps.reduce((acc, s) => acc + Number(s.sec || 0), 0);
+    const idx = Math.max(0, Math.min(steps.length - 1, ritualsState.pacerStepIdx));
+    const step = steps[idx] || steps[0];
+    const stepDur = Math.max(1, Number(step.sec || 1));
+    const rem = ritualsState.pacerCompleted ? 0 : Math.max(0, ritualsState.pacerStepRem || (ritualsState.timerRunning ? 0 : stepDur));
+    const elapsedBefore = steps.slice(0, idx).reduce((acc, s) => acc + Number(s.sec || 0), 0);
+    const elapsedTotal = ritualsState.pacerCompleted ? totalSec : (elapsedBefore + (stepDur - rem));
+    const totalRem = Math.max(0, totalSec - elapsedTotal);
+    const stepPct = ritualsState.pacerCompleted ? 100 : Math.max(0, Math.min(100, ((stepDur - rem) / stepDur) * 100));
+    const overallPct = totalSec > 0 ? Math.max(0, Math.min(100, (elapsedTotal / totalSec) * 100)) : 0;
+    const nextStep = !ritualsState.pacerCompleted && idx + 1 < steps.length ? steps[idx + 1] : null;
+    return { steps, idx, step, rem, totalSec, totalRem, stepPct, overallPct, nextStep };
+  }
+
   function updateTimerDom() {
+    const heroEl = document.getElementById('ritual-hero-pacer');
     const clockEl = document.getElementById('ritual-timer-clock');
+    const phaseEl = document.getElementById('ritual-pacer-phase');
+    const metaEl = document.getElementById('ritual-pacer-meta');
+    const cueEl = document.getElementById('ritual-pacer-cue');
+    const nextEl = document.getElementById('ritual-pacer-next');
+    const stepCountEl = document.getElementById('ritual-pacer-stepcount');
+    const totalRemEl = document.getElementById('ritual-pacer-totalrem');
+    const stepBarEl = document.getElementById('ritual-pacer-stepbar');
+    const overallBarEl = document.getElementById('ritual-pacer-overallbar');
     const btnEl = document.getElementById('ritual-timer-start');
-    const breathEl = document.getElementById('ritual-breath-cue');
-    if (clockEl) clockEl.textContent = fmtClock(ritualsState.timerRem);
-    if (btnEl) {
-      btnEl.textContent = ritualsState.timerRunning ? 'PAUSE' : (ritualsState.timerRem <= 0 ? 'RESTART' : 'START');
+    if (!clockEl) return;
+
+    const snap = computePacerSnapshot();
+    const kind = ritualsState.pacerCompleted ? 'done' : (snap.step.kind || 'work');
+
+    if (heroEl) {
+      heroEl.dataset.phaseKind = kind;
+      heroEl.classList.toggle('is-running', ritualsState.timerRunning);
     }
-    if (breathEl) {
-      const blocks = getBodyBlocks();
-      const active = blocks[ritualsState.activeBlockIdx];
-      if (active && active.id === 'reset_9090' && ritualsState.timerRunning) {
-        const cyc = ritualsState.breathTick % 14;
-        if (cyc < 4) breathEl.textContent = `INHALE (${(4 - cyc).toFixed(0)}s)`;
-        else if (cyc < 12) breathEl.textContent = `EXHALE — DROP RIBS (${(12 - cyc).toFixed(0)}s)`;
-        else breathEl.textContent = `PAUSE (${(14 - cyc).toFixed(0)}s)`;
-      } else if (active && active.id === 'reset_9090') {
-        breathEl.textContent = '4s IN • 8s EXHALE • 2s PAUSE';
-      } else {
-        breathEl.textContent = '';
-      }
+    clockEl.textContent = ritualsState.pacerCompleted ? 'DONE' : fmtClock(snap.rem);
+    if (phaseEl) phaseEl.textContent = ritualsState.pacerCompleted ? 'MOVE COMPLETE — NICE WORK' : snap.step.phase;
+    if (metaEl) metaEl.textContent = ritualsState.pacerCompleted ? `${snap.steps.length} / ${snap.steps.length} PHASES COMPLETE` : snap.step.meta;
+    if (cueEl) cueEl.textContent = ritualsState.pacerCompleted ? 'Switch to the next sub-move above or mark this block done.' : snap.step.cue;
+    if (nextEl) {
+      nextEl.textContent = snap.nextStep
+        ? `Next: ${snap.nextStep.phase} (${snap.nextStep.sec}s)`
+        : (ritualsState.pacerCompleted ? 'Ready to advance' : 'Final phase of this drill');
+    }
+    if (stepCountEl) stepCountEl.textContent = `STEP ${snap.idx + 1} / ${snap.steps.length}`;
+    if (totalRemEl) totalRemEl.textContent = `${fmtClock(snap.totalRem)} left`;
+    if (stepBarEl) stepBarEl.style.width = `${snap.stepPct.toFixed(1)}%`;
+    if (overallBarEl) overallBarEl.style.width = `${snap.overallPct.toFixed(1)}%`;
+    if (btnEl) {
+      btnEl.textContent = ritualsState.timerRunning ? '❚❚ PAUSE' : (ritualsState.pacerCompleted ? '↺ RUN AGAIN' : '▶ START');
     }
   }
 
   function toggleTimer() {
-    const blocks = getBodyBlocks();
-    const active = blocks[ritualsState.activeBlockIdx] || blocks[0];
-    if (ritualsState.timerRem <= 0) ritualsState.timerRem = active.seconds;
+    const { steps } = getActiveSubMove();
+    if (ritualsState.pacerCompleted) {
+      initPacerForActiveMove();
+    }
+    if (ritualsState.pacerStepRem <= 0) {
+      ritualsState.pacerStepRem = steps[ritualsState.pacerStepIdx]?.sec || 30;
+    }
 
     if (ritualsState.timerRunning) {
       stopTimer();
@@ -1035,26 +1308,57 @@
     }
 
     ritualsState.timerRunning = true;
-    playChime(660, 0.09);
+    chimeForPhaseKind(steps[ritualsState.pacerStepIdx]?.kind || 'work');
     ritualsState.timerInterval = setInterval(() => {
-      ritualsState.timerRem -= 0.25;
-      ritualsState.breathTick += 0.25;
-      if (ritualsState.timerRem <= 0) {
-        ritualsState.timerRem = 0;
+      const activeData = getActiveSubMove();
+      const curStep = activeData.steps[ritualsState.pacerStepIdx];
+      if (!curStep) {
         stopTimer();
-        playChime(880, 0.28);
+        return;
+      }
+      ritualsState.pacerStepRem -= 0.1;
+
+      // Gentle 3-2-1 audio pips on longer work/rest blocks (>= 10s)
+      const ceilRem = Math.ceil(ritualsState.pacerStepRem);
+      if (curStep.sec >= 10 && ceilRem >= 1 && ceilRem <= 3 && ceilRem !== ritualsState.pacerLastCountdownSec) {
+        ritualsState.pacerLastCountdownSec = ceilRem;
+        playChime(500, 0.045);
+      }
+
+      if (ritualsState.pacerStepRem <= 0.01) {
+        ritualsState.pacerLastCountdownSec = -1;
+        if (ritualsState.pacerStepIdx + 1 < activeData.steps.length) {
+          ritualsState.pacerStepIdx += 1;
+          const next = activeData.steps[ritualsState.pacerStepIdx];
+          ritualsState.pacerStepRem = next.sec;
+          chimeForPhaseKind(next.kind);
+        } else {
+          ritualsState.pacerStepRem = 0;
+          ritualsState.pacerCompleted = true;
+          stopTimer();
+          playChime(660, 0.14);
+          setTimeout(() => playChime(880, 0.28), 140);
+        }
       }
       updateTimerDom();
-    }, 250);
+    }, 100);
+    updateTimerDom();
+  }
+
+  function stepPacer(delta) {
+    const { steps } = getActiveSubMove();
+    const nextIdx = Math.max(0, Math.min(steps.length - 1, ritualsState.pacerStepIdx + (delta > 0 ? 1 : -1)));
+    ritualsState.pacerStepIdx = nextIdx;
+    ritualsState.pacerStepRem = steps[nextIdx].sec;
+    ritualsState.pacerCompleted = false;
+    ritualsState.pacerLastCountdownSec = -1;
+    if (ritualsState.timerRunning) chimeForPhaseKind(steps[nextIdx].kind);
     updateTimerDom();
   }
 
   function resetTimer() {
-    const blocks = getBodyBlocks();
-    const active = blocks[ritualsState.activeBlockIdx] || blocks[0];
     stopTimer();
-    ritualsState.timerRem = active.seconds;
-    ritualsState.breathTick = 0;
+    initPacerForActiveMove();
     updateTimerDom();
   }
 
@@ -1093,10 +1397,8 @@
   function setDayMode(mode) {
     ritualsState.data.dayMode = mode === 'B' ? 'B' : 'A';
     ritualsState.activeSubIdx = 0;
-    ritualsState.showInlineVideo = false;
-    const blocks = getBodyBlocks();
     stopTimer();
-    ritualsState.timerRem = (blocks[ritualsState.activeBlockIdx] || blocks[0]).seconds;
+    initPacerForActiveMove();
     queueSaveRituals();
     renderRitualsView();
   }
@@ -1105,10 +1407,8 @@
     const blocks = getBodyBlocks();
     ritualsState.activeBlockIdx = Math.max(0, Math.min(blocks.length - 1, Number(idx) || 0));
     ritualsState.activeSubIdx = Number(subIdx) || 0;
-    ritualsState.showInlineVideo = false;
     stopTimer();
-    ritualsState.timerRem = blocks[ritualsState.activeBlockIdx].seconds;
-    ritualsState.breathTick = 0;
+    initPacerForActiveMove();
     renderRitualsView();
   }
 
@@ -1388,56 +1688,77 @@
     }
   }
 
-  // ---- Render ----
-  function renderVideoHTML(sub) {
+  // ---- Render Hero Dedication Pacer (Zero YouTube Thumbnails, 100% Offline, Exact Phases) ----
+  function renderHeroPacerHTML(active, sub, isBlockDone) {
+    const snap = computePacerSnapshot();
     const startSec = Number(sub.startSec || 0);
-    const watchUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(sub.vid)}${startSec > 0 ? `&t=${startSec}s` : ''}`;
-    const thumbUrl = `https://i.ytimg.com/vi/${encodeURIComponent(sub.vid)}/hqdefault.jpg`;
-    const embedUrl = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(sub.vid)}?rel=0${startSec > 0 ? `&start=${startSec}` : ''}`;
+    const watchUrl = sub.vid
+      ? `https://www.youtube.com/watch?v=${encodeURIComponent(sub.vid)}${startSec > 0 ? `&t=${startSec}s` : ''}`
+      : '';
     const bonusStartSec = Number(sub.bonusStartSec || 0);
     const bonusUrl = sub.bonusVid
       ? `https://www.youtube.com/watch?v=${encodeURIComponent(sub.bonusVid)}${bonusStartSec > 0 ? `&t=${bonusStartSec}s` : ''}`
       : '';
-    const canEmbed = location.protocol === 'http:' || location.protocol === 'https:';
-
-    if (ritualsState.showInlineVideo && canEmbed) {
-      return `
-        <div class="ritual-video-frame">
-          <iframe
-            src="${embedUrl}"
-            title="${escapeRitualHtml(sub.videoTitle)}"
-            referrerpolicy="strict-origin-when-cross-origin"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-            allowfullscreen
-          ></iframe>
-        </div>
-        <div class="row flex-wrap" style="justify-content: space-between; gap: 8px; margin-top: 8px;">
-          <div class="text-sm" style="min-width: 0;">
-            <strong class="text-main">${escapeRitualHtml(sub.videoTitle)}</strong>
-            <span class="text-muted"> — ${escapeRitualHtml(sub.channel)}</span>
-          </div>
-          <div class="row" style="gap: 6px;">
-            ${bonusUrl ? `<a href="${bonusUrl}" target="_blank" rel="noopener noreferrer" class="tactical-btn tactical-btn-sm">${escapeRitualHtml(sub.bonusLabel || 'Jump ↗')}</a>` : ''}
-            <button type="button" class="tactical-btn tactical-btn-sm" onclick="window.axisRituals.toggleVideo(false)">Thumbnail</button>
-            <a href="${watchUrl}" target="_blank" rel="noopener noreferrer" class="tactical-btn tactical-btn-sm tactical-btn-primary">YouTube ↗</a>
-          </div>
-        </div>
-      `;
-    }
+    const kind = ritualsState.pacerCompleted ? 'done' : (snap.step.kind || 'work');
 
     return `
-      <div class="ritual-thumb-wrap" onclick="${canEmbed ? 'window.axisRituals.toggleVideo(true)' : `window.open('${watchUrl}','_blank','noopener')`}">
-        <img src="${thumbUrl}" alt="${escapeRitualHtml(sub.videoTitle)}" loading="lazy" />
-        <div class="ritual-thumb-overlay">
-          <span class="ritual-play-pill">${startSec > 0 ? `▶ PLAY FROM ${Math.floor(startSec / 60)}:${String(startSec % 60).padStart(2, '0')}` : '▶ PLAY DEMO'}</span>
-          <span class="ritual-thumb-caption">${escapeRitualHtml(sub.channel)} — ${escapeRitualHtml(sub.videoTitle)}</span>
+      <div id="ritual-hero-pacer" class="ritual-hero-pacer ${ritualsState.timerRunning ? 'is-running' : ''}" data-phase-kind="${kind}">
+        <!-- Top Telemetry Bar -->
+        <div class="row flex-wrap" style="justify-content: space-between; align-items: center; gap: 8px; width: 100%;">
+          <span id="ritual-pacer-meta" class="ritual-pacer-meta font-mono">${escapeRitualHtml(ritualsState.pacerCompleted ? `${snap.steps.length} / ${snap.steps.length} PHASES COMPLETE` : snap.step.meta)}</span>
+          <div class="row" style="gap: 10px; align-items: center;">
+            <span id="ritual-pacer-stepcount" class="font-mono text-muted" style="font-size: 0.7rem;">STEP ${snap.idx + 1} / ${snap.steps.length}</span>
+            <span id="ritual-pacer-totalrem" class="font-mono" style="font-size: 0.72rem; color: var(--hud-violet);">${fmtClock(snap.totalRem)} left</span>
+          </div>
+        </div>
+
+        <!-- Center Monumental Phase & Clock -->
+        <div class="ritual-hero-center">
+          <div id="ritual-pacer-phase" class="ritual-hero-phase font-mono">${escapeRitualHtml(ritualsState.pacerCompleted ? 'MOVE COMPLETE — NICE WORK' : snap.step.phase)}</div>
+          <div id="ritual-timer-clock" class="ritual-hero-clock font-mono">${ritualsState.pacerCompleted ? 'DONE' : fmtClock(snap.rem)}</div>
+          <div id="ritual-pacer-cue" class="ritual-hero-cue">${escapeRitualHtml(ritualsState.pacerCompleted ? 'Switch to the next sub-move above or mark this block done.' : snap.step.cue)}</div>
+          <div id="ritual-pacer-next" class="ritual-hero-next font-mono">${escapeRitualHtml(snap.nextStep ? `Next: ${snap.nextStep.phase} (${snap.nextStep.sec}s)` : (ritualsState.pacerCompleted ? 'Ready to advance' : 'Final phase of this drill'))}</div>
+        </div>
+
+        <!-- Dual Progress Bars (Active Phase + Total Drill) -->
+        <div class="stack" style="gap: 6px; width: 100%;">
+          <div class="ritual-hero-track">
+            <div id="ritual-pacer-stepbar" class="ritual-hero-fill" style="width: ${snap.stepPct.toFixed(1)}%;"></div>
+          </div>
+          <div class="ritual-hero-overall-track">
+            <div id="ritual-pacer-overallbar" class="ritual-hero-overall-fill" style="width: ${snap.overallPct.toFixed(1)}%;"></div>
+          </div>
+        </div>
+
+        <!-- Prominent Tactile Transport Controls -->
+        <div class="ritual-hero-controls">
+          <div class="row flex-wrap" style="gap: 8px; align-items: center;">
+            <button id="ritual-timer-start" type="button" class="tactical-btn tactical-btn-primary ritual-hero-play" onclick="window.axisRituals.toggleTimer()">${ritualsState.timerRunning ? '❚❚ PAUSE' : (ritualsState.pacerCompleted ? '↺ RUN AGAIN' : '▶ START')}</button>
+            <button type="button" class="tactical-btn tactical-btn-sm" onclick="window.axisRituals.stepPacer(-1)" title="Previous phase">⏮</button>
+            <button type="button" class="tactical-btn tactical-btn-sm" onclick="window.axisRituals.stepPacer(1)" title="Next phase">⏭ Next</button>
+            <button type="button" class="tactical-btn tactical-btn-sm" onclick="window.axisRituals.resetTimer()">↺ Reset</button>
+          </div>
+          <div class="row flex-wrap" style="gap: 6px; align-items: center;">
+            ${bonusUrl ? `<a href="${bonusUrl}" target="_blank" rel="noopener noreferrer" class="tactical-btn tactical-btn-sm">${escapeRitualHtml(sub.bonusLabel || 'Ref ↗')}</a>` : ''}
+            ${watchUrl ? `<a href="${watchUrl}" target="_blank" rel="noopener noreferrer" class="tactical-btn tactical-btn-sm" title="Optional short form reference">Form Ref ↗</a>` : ''}
+            <button type="button" class="tactical-btn tactical-btn-sm ${isBlockDone ? 'active' : ''}" onclick="window.axisRituals.toggleDone('${active.id}')">${isBlockDone ? '✓ Block Done' : 'Mark Done'}</button>
+          </div>
         </div>
       </div>
-      <div class="row flex-wrap" style="justify-content: space-between; gap: 8px; margin-top: 8px;">
-        <span class="text-sm text-muted" style="flex: 1; min-width: 180px;">${escapeRitualHtml(sub.focus)}</span>
-        <div class="row" style="gap: 6px;">
-          ${bonusUrl ? `<a href="${bonusUrl}" target="_blank" rel="noopener noreferrer" class="tactical-btn tactical-btn-sm">${escapeRitualHtml(sub.bonusLabel || 'Deep Dive ↗')}</a>` : ''}
-          <a href="${watchUrl}" target="_blank" rel="noopener noreferrer" class="tactical-btn tactical-btn-sm">YouTube ↗</a>
+
+      <!-- Exact Contraction / Hold / Rest Spec Strip -->
+      <div class="ritual-spec-strip">
+        <div class="ritual-spec-cell">
+          <span class="ritual-spec-k">PRESCRIPTION</span>
+          <span class="ritual-spec-v">${escapeRitualHtml(sub.prescription || active.timeLabel)}</span>
+        </div>
+        <div class="ritual-spec-cell">
+          <span class="ritual-spec-k">CONTRACTION / TEMPO</span>
+          <span class="ritual-spec-v" style="color: var(--hud-violet);">${escapeRitualHtml(sub.tempoLabel || 'Controlled')}</span>
+        </div>
+        <div class="ritual-spec-cell">
+          <span class="ritual-spec-k">REST</span>
+          <span class="ritual-spec-v">${escapeRitualHtml(sub.restLabel || 'As needed')}</span>
         </div>
       </div>
     `;
@@ -1529,66 +1850,40 @@
             </div>
           </div>
 
-          <!-- RIGHT: Real Video Player + Cues + Timer -->
-          <div class="cockpit-card-flat stack" style="padding: 16px; gap: 14px;">
-            <div class="row flex-wrap" style="justify-content: space-between; align-items: flex-start; gap: 8px;">
+          <!-- RIGHT: Hero Dedication Pacer + Exact Contraction Specs + Compact Cues -->
+          <div class="cockpit-card-flat stack" style="padding: 18px; gap: 14px;">
+            <div class="row flex-wrap" style="justify-content: space-between; align-items: flex-start; gap: 10px;">
               <div class="stack" style="gap: 3px; min-width: 0;">
                 <span class="font-mono text-sm" style="color: var(--hud-violet);">${active.num} / 06 • ${active.timeLabel} • ${escapeRitualHtml(active.prop)}</span>
-                <div class="text-main" style="font-weight: 700; font-size: 1rem;">${escapeRitualHtml(active.title)}</div>
+                <div class="text-main" style="font-weight: 700; font-size: 1.04rem;">${escapeRitualHtml(active.title)}</div>
               </div>
               ${active.subMoves.length > 1 ? `
                 <div class="row flex-wrap" style="gap: 6px;">
                   ${active.subMoves.map((m, idx) => `
-                    <button type="button" class="tactical-btn tactical-btn-sm ${idx === ritualsState.activeSubIdx ? 'active' : ''}" onclick="window.axisRituals.selectBlock(${ritualsState.activeBlockIdx}, ${idx})">▶ ${escapeRitualHtml(m.name)}</button>
+                    <button type="button" class="tactical-btn tactical-btn-sm ${idx === ritualsState.activeSubIdx ? 'active' : ''}" onclick="window.axisRituals.selectBlock(${ritualsState.activeBlockIdx}, ${idx})">${escapeRitualHtml(m.name)}</button>
                   `).join('')}
                 </div>
               ` : ''}
             </div>
 
-            <div>${renderVideoHTML(sub)}</div>
+            ${renderHeroPacerHTML(active, sub, doneSet.has(active.id))}
 
             <div class="grid grid-cols-1 md-grid-cols-2" style="gap: 10px;">
               <div class="ritual-meta-box">
-                <span class="axis-section-overline" style="color: var(--hud-violet);">Corrects</span>
-                <div class="text-sm text-main" style="margin-top: 4px;">${escapeRitualHtml(active.corrects)}</div>
-              </div>
-              <div class="ritual-meta-box">
-                <span class="axis-section-overline" style="color: var(--hud-optimal);">Builds</span>
-                <div class="text-sm text-main" style="margin-top: 4px;">${escapeRitualHtml(active.builds)}</div>
-              </div>
-            </div>
-
-            <div class="grid grid-cols-1 md-grid-cols-2" style="gap: 10px;">
-              <div class="ritual-meta-box">
-                <span class="axis-section-overline">Execution</span>
+                <span class="axis-section-overline">Execution Cues</span>
                 <ul class="ritual-cue-list">
                   ${active.cues.map(c => `<li>${escapeRitualHtml(c)}</li>`).join('')}
                 </ul>
               </div>
               <div class="ritual-meta-box stack" style="gap: 10px; justify-content: space-between;">
                 <div>
-                  <span class="axis-section-overline">Dosage</span>
-                  <div class="text-sm text-main" style="margin-top: 4px;">${escapeRitualHtml(active.dosage)}</div>
+                  <span class="axis-section-overline" style="color: var(--hud-violet);">Corrects → Builds</span>
+                  <div class="text-sm text-main" style="margin-top: 4px; line-height: 1.45;">${escapeRitualHtml(active.corrects)} → <strong style="color: var(--hud-optimal);">${escapeRitualHtml(active.builds)}</strong></div>
                 </div>
                 <div>
-                  <span class="axis-section-overline">Guardrail</span>
-                  <div class="text-sm text-muted" style="margin-top: 4px;">${escapeRitualHtml(active.guardrail)}</div>
+                  <span class="axis-section-overline" style="color: var(--hud-critical);">Guardrail</span>
+                  <div class="text-sm text-muted" style="margin-top: 4px; line-height: 1.45;">${escapeRitualHtml(active.guardrail)}</div>
                 </div>
-              </div>
-            </div>
-
-            <!-- Built-in Block Timer -->
-            <div class="ritual-timer-bar">
-              <div class="row" style="gap: 12px; align-items: center;">
-                <div id="ritual-timer-clock" class="font-mono" style="font-size: 1.45rem; font-weight: 700; letter-spacing: 0.02em;">${fmtClock(ritualsState.timerRem)}</div>
-                <div class="stack" style="gap: 2px;">
-                  <span class="font-mono text-muted" style="font-size: 0.68rem;">${active.id === 'shadow_engine' ? 'ROUND TIMER (3:00)' : `BLOCK ${active.num} TIMER`}</span>
-                  <span id="ritual-breath-cue" class="font-mono" style="font-size: 0.72rem; color: var(--hud-violet);">${active.id === 'reset_9090' ? '4s IN • 8s EXHALE • 2s PAUSE' : ''}</span>
-                </div>
-              </div>
-              <div class="row" style="gap: 6px;">
-                <button id="ritual-timer-start" type="button" class="tactical-btn tactical-btn-sm tactical-btn-primary" onclick="window.axisRituals.toggleTimer()">${ritualsState.timerRunning ? 'PAUSE' : 'START'}</button>
-                <button type="button" class="tactical-btn tactical-btn-sm" onclick="window.axisRituals.resetTimer()">RESET</button>
               </div>
             </div>
           </div>
@@ -1841,6 +2136,7 @@
   }
 
   function initRituals() {
+    initPacerForActiveMove();
     renderRitualsView();
     loadRitualsFromServer({ silent: true });
   }
@@ -1861,6 +2157,7 @@
     setDayMode,
     toggleVideo: toggleInlineVideo,
     toggleTimer,
+    stepPacer,
     resetTimer,
     toggleAmSpf: toggleFaceAmSpf,
     setFacePm: setFacePmMode,
